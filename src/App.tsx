@@ -33,7 +33,7 @@ import { FilesPanel } from './components/FilesPanel';
 import { TerminalPanel } from './components/TerminalPanel';
 import { TasksDialog } from './components/TasksDialog';
 import { IconArrowDown, IconBookmark, IconChat, IconFile, IconFolder, IconGlobe, IconLock, IconQuote, IconSidebar, IconSparkle, IconStop, IconTerminal, IconX } from './components/Icons';
-import { Dropdown } from './components/Menu';
+import { ContextMenu, Dropdown } from './components/Menu';
 import { getLang, t } from './lib/i18n';
 
 /** Что показано для одной сессии. */
@@ -283,6 +283,8 @@ export function App() {
   const [pending, setPending] = useState<Record<string, Pending[]>>({});
   const [update, setUpdate] = useState<{ restart: boolean; ui: boolean } | null>(null);
   const [toast, setToast] = useState('');
+  // Меню правого клика в поле ввода / по выделению, ссылке, картинке (что доступно — от Chromium)
+  const [editMenu, setEditMenu] = useState<Extract<ShellEvent, { kind: 'edit-menu' }> | null>(null);
   // Сессия, которую сейчас забираем из другого места (кнопка ждёт)
   const [taking, setTaking] = useState<string | null>(null);
   const [dialog, setDialog] = useState<DialogState>(null);
@@ -446,6 +448,9 @@ export function App() {
           break;
         case 'update-ready':
           setUpdate({ restart: ev.restart, ui: ev.ui });
+          break;
+        case 'edit-menu':
+          setEditMenu(ev);
           break;
       }
     });
@@ -2243,6 +2248,31 @@ export function App() {
             if (id === activeId) newSession();
             reloadSessions();
           }}
+        />
+      )}
+      {editMenu && (
+        <ContextMenu
+          x={editMenu.x}
+          y={editMenu.y}
+          onClose={() => setEditMenu(null)}
+          actions={
+            editMenu.editable
+              ? [
+                  { label: t('Отменить'), keys: 'Ctrl+Z', disabled: !editMenu.flags.canUndo, onClick: () => window.api.editAction('undo') },
+                  { label: t('Повторить'), keys: 'Ctrl+Y', disabled: !editMenu.flags.canRedo, onClick: () => window.api.editAction('redo') },
+                  { label: t('Вырезать'), keys: 'Ctrl+X', sep: true, disabled: !editMenu.flags.canCut, onClick: () => window.api.editAction('cut') },
+                  { label: t('Копировать'), keys: 'Ctrl+C', disabled: !editMenu.flags.canCopy, onClick: () => window.api.editAction('copy') },
+                  { label: t('Вставить'), keys: 'Ctrl+V', disabled: !editMenu.flags.canPaste, onClick: () => window.api.editAction('paste') },
+                  { label: t('Удалить'), keys: 'Del', disabled: !editMenu.flags.canDelete, onClick: () => window.api.editAction('delete') },
+                  { label: t('Выделить всё'), keys: 'Ctrl+A', sep: true, disabled: !editMenu.flags.canSelectAll, onClick: () => window.api.editAction('selectAll') },
+                ]
+              : [
+                  { label: t('Копировать'), keys: 'Ctrl+C', hidden: !editMenu.selection, onClick: () => window.api.editAction('copy') },
+                  { label: t('Копировать картинку'), hidden: !editMenu.image, onClick: () => window.api.editAction('copyImage', '', editMenu.x, editMenu.y) },
+                  { label: t('Открыть ссылку'), hidden: !editMenu.link, sep: editMenu.selection || editMenu.image, onClick: () => window.api.editAction('openLink', editMenu.link) },
+                  { label: t('Копировать ссылку'), hidden: !editMenu.link, onClick: () => window.api.editAction('copyLink', editMenu.link) },
+                ]
+          }
         />
       )}
       {dialog?.kind === 'busy' && (

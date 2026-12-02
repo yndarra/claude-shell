@@ -1,6 +1,6 @@
 // Главный процесс Electron: окно, связь с интерфейсом (IPC), уведомления,
 // вход в аккаунты, опрос лимитов, страж сети, встроенный браузер.
-import { app, BrowserWindow, ipcMain, dialog, shell, nativeTheme, Notification, powerMonitor } from 'electron';
+import { app, BrowserWindow, ipcMain, dialog, shell, nativeTheme, Notification, powerMonitor, clipboard } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -265,6 +265,17 @@ function createWindow() {
       setTimeout(async () => {
         // --click=<css> — перед снимком кликнуть по элементу (например, открыть карточку лимитов)
         if (typeof args.click === 'string') await win?.webContents.executeJavaScript(`document.querySelector(${JSON.stringify(args.click)})?.click()`).catch(() => {});
+        // --right-click=<css> — настоящий правый клик по середине элемента (меню полей ввода
+        // появляется только от настоящего ввода, синтетическое событие из JS его не вызывает)
+        if (typeof args['right-click'] === 'string' && win) {
+          const at = await win.webContents
+            .executeJavaScript(`(() => { const el = document.querySelector(${JSON.stringify(args['right-click'])}); if (!el) return null; el.focus?.(); const b = el.getBoundingClientRect(); return { x: Math.round(b.left + 40), y: Math.round(b.top + b.height / 2) }; })()`)
+            .catch(() => null);
+          if (at) {
+            win.webContents.sendInputEvent({ type: 'mouseDown', x: at.x, y: at.y, button: 'right', clickCount: 1 });
+            win.webContents.sendInputEvent({ type: 'mouseUp', x: at.x, y: at.y, button: 'right', clickCount: 1 });
+          }
+        }
         await new Promise((r) => setTimeout(r, 600));
         // --eval=<js> — записать в журнал результат выражения (проверка по DOM)
         // --eval-file=<js> — то же, но сценарий из файла (длинный JS в командной строке ломается на кавычках)
@@ -289,6 +300,23 @@ function createWindow() {
     if (e.level === 'warning' || e.level === 'error') log(`[renderer ${e.level}] ${e.message}`);
   });
   win.webContents.on('render-process-gone', (_e, d) => log('renderer gone: ' + JSON.stringify(d)));
+  // Правый клик в поле ввода (вставить, вырезать…), по выделенному тексту, ссылке или картинке.
+  // Своих меню окно не отменяет только здесь: у сессий, групп и т. п. оно рисует свои и гасит событие.
+  // Само меню рисует окно (в стиле приложения), а что доступно — говорит Chromium (editFlags)
+  win.webContents.on('context-menu', (_e, p) => {
+    const image = p.mediaType === 'image' && !!p.srcURL;
+    if (!p.isEditable && !p.selectionText && !p.linkURL && !image) return;
+    emit({
+      kind: 'edit-menu',
+      x: p.x,
+      y: p.y,
+      editable: p.isEditable,
+      selection: !!p.selectionText,
+      link: p.linkURL || '',
+      image,
+      flags: p.editFlags,
+    });
+  });
 }
 
 nativeTheme.on('updated', () => {
@@ -465,6 +493,25 @@ handle('cs:set-sidebar', (sb) => {
 });
 // Кто ещё держит сессии (десктоп, Warp, claude --bg): { id сессии → [{ pid, where }] }
 handle('cs:holders', () => scanHolders());
+// Пункт меню правого клика: правка в поле (через webContents — работает в любом поле и с картинками
+// из буфера), копирование ссылки, картинки, открытие ссылки
+handle('cs:edit-action', (action, arg, x, y) => {
+  const wc = win?.webContents;
+  if (!wc) return false;
+  if (action === 'undo') wc.undo();
+  else if (action === 'redo') wc.redo();
+  else if (action === 'cut') wc.cut();
+  else if (action === 'copy') wc.copy();
+  else if (action === 'paste') wc.paste();
+  else if (action === 'delete') wc.delete();
+  else if (action === 'selectAll') wc.selectAll();
+  else if (action === 'copyLink' && typeof arg === 'string') clipboard.writeText(arg);
+  else if (action === 'openLink' && /^https?:/i.test(String(arg))) shell.openExternal(String(arg));
+  else if (action === 'copyImage' && Number.isFinite(x) && Number.isFinite(y)) wc.copyImageAt(x, y);
+  else return false;
+  return true;
+});
+
 // Кнопка необязательного модуля в шапке боковой панели
 handle('cs:extra-action', async (id) => {
   const b = extras.buttons.find((x) => x.id === id);

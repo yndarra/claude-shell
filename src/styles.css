@@ -2654,6 +2654,17 @@ body.resizing * {
 .composer-input textarea {
   flex: 1;
   min-width: 0;
+  /* Одна строка — ровно по середине рамки (по высоте цифр, целые пиксели). Цифры 15 px — 11 строк
+     пикселей (нечётно), поэтому внутри рамки нечётные 53 px: 10 + 33 + 10. Строка текста — целые
+     22 px (с 22,5 текст вставал на полтора пикселя ниже середины), отступы подобраны замером */
+  line-height: 22px;
+  min-height: 33px;
+  padding: 5px 2px 6px;
+}
+/* Кнопка 33×33 (нечётная, как и рамка внутри) — с отступами 10/10, значок 17 px — 8/8 */
+.composer-input .send-btn {
+  width: 33px;
+  height: 33px;
 }
 .composer-wrap > .composer-bar {
   margin-top: 6px;
@@ -3407,4 +3418,19 @@ body.dnd * {
   padding: 10px 10px 4px;
   font-size: 12.5px;
   color: var(--text-3);
+}
+
+/* Меню правого клика в поле ввода: сочетание клавиш справа, недоступные пункты — бледные */
+.menu-keys {
+  margin-left: auto;
+  padding-left: 18px;
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+.menu-item:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.menu-item:disabled:hover {
+  background: none;
 }

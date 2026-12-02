@@ -1,5 +1,5 @@
 // Выпадающее меню (как чипы выбора модели/режима в десктопе) и контекстное меню.
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { IconCheck, IconChevronDown } from './Icons';
 
 export type MenuOption = { value: string; label: string; hint?: string; danger?: boolean; right?: ReactNode };
@@ -106,7 +106,18 @@ export function Dropdown({
   );
 }
 
-export type ContextAction = { label: string; onClick: () => void; danger?: boolean; hidden?: boolean };
+export type ContextAction = {
+  label: string;
+  onClick: () => void;
+  danger?: boolean;
+  hidden?: boolean;
+  /** Пункт виден, но сейчас недоступен (например, «Вставить» при пустом буфере) */
+  disabled?: boolean;
+  /** Черта перед пунктом */
+  sep?: boolean;
+  /** Сочетание клавиш справа (Ctrl+V) */
+  keys?: string;
+};
 
 /** Контекстное меню по правому клику (координаты — от курсора, с поправкой на край окна). */
 export function ContextMenu({ x, y, actions, onClose }: { x: number; y: number; actions: ContextAction[]; onClose: () => void }) {
@@ -124,16 +135,22 @@ export function ContextMenu({ x, y, actions, onClose }: { x: number; y: number; 
       {actions
         .filter((a) => !a.hidden)
         .map((a) => (
-          <button
-            key={a.label}
-            className={`menu-item ${a.danger ? 'danger' : ''}`}
-            onClick={() => {
-              onClose();
-              a.onClick();
-            }}
-          >
-            <span className="menu-label">{a.label}</span>
-          </button>
+          <Fragment key={a.label}>
+            {a.sep && <div className="menu-sep" />}
+            <button
+              className={`menu-item ${a.danger ? 'danger' : ''}`}
+              disabled={a.disabled}
+              // Фокус остаётся там, где был (в поле ввода): «Вставить» вставит туда, а не в кнопку меню
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                onClose();
+                a.onClick();
+              }}
+            >
+              <span className="menu-label">{a.label}</span>
+              {a.keys && <span className="menu-keys">{a.keys}</span>}
+            </button>
+          </Fragment>
         ))}
     </div>
   );

@@ -191,6 +191,13 @@ const en: Record<string, string> = {
   'Забираю…': 'Taking over…',
   'Забрать сюда': 'Take over here',
   'Закрыть сессию в: {where} — и писать здесь без второй ветки. Если там идёт ответ, он оборвётся': 'Close the session in: {where} — and continue here without a second branch. A reply in progress there will be cut off',
+  'Отменить': 'Undo',
+  'Повторить': 'Redo',
+  'Вырезать': 'Cut',
+  'Вставить': 'Paste',
+  'Выделить всё': 'Select all',
+  'Копировать картинку': 'Copy image',
+  'Открыть ссылку': 'Open link',
 };
 
 export default en;

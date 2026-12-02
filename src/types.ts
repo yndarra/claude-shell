@@ -154,6 +154,8 @@ export type UnseenKind = 'review' | 'done' | 'error' | 'limit' | 'waiting' | 'in
 export type NetState = { ok: boolean | null; reason: '' | 'offline' | 'country'; country: string; checkedAt: number; error?: string };
 export type QueueItem = { sessionId: string; localId: string; queuedAt: number };
 export type Holder = { pid: number; where: string };
+/** Что можно сделать в поле ввода (от Chromium, по правому клику) */
+export type EditFlags = { canUndo: boolean; canRedo: boolean; canCut: boolean; canCopy: boolean; canPaste: boolean; canDelete: boolean; canSelectAll: boolean };
 /** Совпадение поиска по тексту сессий: фрагменты переписки и (если там пусто) — «глубже» */
 export type SearchHit = {
   sessionId: string;
@@ -247,6 +249,8 @@ export type ShellEvent =
   | { kind: 'auto-continue'; pending: Record<string, AutoPending> }
   | { kind: 'injected'; sessionId: string; localId: string; content: string; reason: string; isNew?: boolean; cwd?: string; title?: string }
   | { kind: 'update-ready'; restart: boolean; ui: boolean }
+  /** Правый клик в поле ввода, по выделению, ссылке или картинке — окно рисует меню */
+  | { kind: 'edit-menu'; x: number; y: number; editable: boolean; selection: boolean; link: string; image: boolean; flags: EditFlags }
   | { kind: 'commands'; commands: SlashCommand[] }
   | { kind: 'pty-data'; id: string; data: string }
   | { kind: 'pty-exit'; id: string }
@@ -272,6 +276,8 @@ export type Api = {
   searchText(query: string): Promise<SearchResult | { error: string }>;
   /** Нажата кнопка модуля в шапке */
   extraAction(id: string): Promise<boolean | { error: string }>;
+  /** Пункт меню правого клика: правка в поле, копирование ссылки/картинки, открыть ссылку */
+  editAction(action: string, arg?: string, x?: number, y?: number): Promise<boolean | { error: string }>;
   importDesktop(): Promise<{ groups: number; pinned: number; sessions: number } | { error: string }>;
   setAutoContinue(sessionId: string, on: boolean): Promise<unknown>;
   autoContinueSettings(partial: Partial<Pick<AutoContinue, 'enabled' | 'text'>>): Promise<unknown>;

@@ -21,6 +21,7 @@ contextBridge.exposeInMainWorld('api', {
   takeOver: (id) => invoke('cs:take-over', id),
   searchText: (query) => invoke('cs:search-text', query),
   extraAction: (id) => invoke('cs:extra-action', id),
+  editAction: (action, arg, x, y) => invoke('cs:edit-action', action, arg, x, y),
   importDesktop: () => invoke('cs:import-desktop'),
 
   // Настройки и аккаунты

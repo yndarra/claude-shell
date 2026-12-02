@@ -308,11 +308,11 @@ export function Composer(props: {
           />
           {props.running && !canSend ? (
             <button className="send-btn stop" title={t('Остановить (Esc)')} onClick={props.onStop}>
-              <IconStop size={16} />
+              <IconStop size={17} />
             </button>
           ) : (
             <button className="send-btn" title={props.running ? t('В очередь (Enter)') : t('Отправить (Enter)')} disabled={!canSend} onClick={props.onSend}>
-              <IconArrowUp size={16} />
+              <IconArrowUp size={17} />
             </button>
           )}
         </div>
