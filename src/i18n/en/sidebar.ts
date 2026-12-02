@@ -157,6 +157,8 @@ const en: Record<string, string> = {
   'Субагент': 'Subagent',
   'Инструменты': 'Tools',
   'Служебное': 'Internal',
+  'Пометить непрочитанным': 'Mark as unread',
+  'Пометить прочитанным': 'Mark as read',
 };
 
 export default en;

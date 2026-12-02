@@ -169,7 +169,11 @@ class LiveSession {
       for await (const m of this.q) this.handle(m);
     } catch (e) {
       const msg = String(/** @type {any} */ (e)?.message ?? e);
-      if (!/abort/i.test(msg)) this.manager.emit({ kind: 'error', sessionId: this.sessionId, error: msg });
+      // Процесс закрыли мы сами (смена аккаунта, «Освободить», простой) — CLI при этом может выйти
+      // с кодом 1, и SDK сообщает «Claude Code process exited with code 1». Это не ошибка: в ленту
+      // не пишем, только в журнал. Ошибкой считаем лишь неожиданный выход.
+      if (this.closing || /abort/i.test(msg)) this.manager.log(`[${this.sessionId.slice(0, 8)}] closed: ${msg}`);
+      else this.manager.emit({ kind: 'error', sessionId: this.sessionId, error: msg });
     } finally {
       this.alive = false;
       this.running = false;
@@ -298,6 +302,7 @@ class LiveSession {
   async close() {
     this.clearIdle();
     if (!this.alive) return;
+    this.closing = true; // выход процесса после этого — наш, не ошибка (см. pump)
     this.input.close();
     const timeout = new Promise((r) => setTimeout(r, 4000));
     await Promise.race([this.exited, timeout]);

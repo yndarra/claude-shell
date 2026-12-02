@@ -59,6 +59,8 @@ export type SidebarProps = {
   onFork: (s: SessionInfo) => void;
   onRemoteControl: (s: SessionInfo, enable: boolean) => void;
   onStop: (id: string) => void;
+  /** «Пометить непрочитанным» / «…прочитанным» (меню сессии) */
+  onMarkUnread: (id: string, unread: boolean) => void;
   onOpenFolder: (cwd: string) => void;
   onNewGroup: (sessionId?: string) => void;
   onImportDesktop: () => void;
@@ -1223,6 +1225,10 @@ function sessionActions(
   return [
     { label: pinned ? t('Открепить') : t('Закрепить'), hidden: child, onClick: () => setPinned(s, !pinned) },
     { label: t('Переименовать'), onClick: rename },
+    // Как в десктопе: вернуть точку «не прочитано», чтобы не забыть вернуться к сессии
+    props.unseen[s.id]
+      ? { label: t('Пометить прочитанным'), onClick: () => props.onMarkUnread(s.id, false) }
+      : { label: t('Пометить непрочитанным'), onClick: () => props.onMarkUnread(s.id, true) },
     { label: t('Ответвить (форк)'), onClick: () => props.onFork(s) },
     props.live[s.id]?.remoteUrl
       ? { label: t('Выключить Remote Control'), onClick: () => props.onRemoteControl(s, false) }

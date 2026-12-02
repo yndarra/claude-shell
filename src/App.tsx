@@ -104,6 +104,39 @@ function writeStored(key: string, value: unknown) {
 }
 const MAX_DRAFT_IMAGES = 3_000_000; // символов base64 на черновик — больше в хранилище не кладём
 
+/** Текст реплики пользователя (строка или блоки text) — для сравнения, без лишних пробелов. */
+const userTextOf = (m: RawMsg) => {
+  const c = m.message?.content;
+  const s = typeof c === 'string' ? c : Array.isArray(c) ? c.map((b: any) => (b?.type === 'text' ? b.text : '')).join('\n') : '';
+  return s.replace(/\s+/g, ' ').trim();
+};
+
+/**
+ * История перечитана с диска — но файл могли прочитать раньше, чем CLI записал в него только что
+ * отправленную реплику. Так бывало при смене аккаунта: старый процесс закрывается, окно на миг
+ * видит «процесса нет» и перечитывает файл, а реплика ещё не записана — она пропадала из ленты,
+ * и оставалась одна ошибка (или сразу ответ без твоего сообщения).
+ * Поэтому твою реплику, которой в файле ещё нет (uuid «local-…», такого текста среди последних
+ * реплик файла нет), и всё, что пришло после неё потоком, дописываем в конец прочитанного.
+ */
+function keepUnwritten(disk: RawMsg[], current: RawMsg[]): RawMsg[] {
+  const onDisk = new Set(disk.map((m) => m.uuid).filter(Boolean));
+  const recentTexts = disk
+    .filter((m) => m.type === 'user')
+    .slice(-5)
+    .map(userTextOf)
+    .filter(Boolean);
+  // «Уже записана» — если среди последних реплик файла есть с тем же текстом (или содержащая его:
+  // к отправленному могли добавиться вывод «!»-команд или склеенная очередь)
+  const written = (m: RawMsg) => {
+    const s = userTextOf(m);
+    return !s || recentTexts.some((d) => d.includes(s) || s.includes(d));
+  };
+  const first = current.findIndex((m) => m.type === 'user' && typeof m.uuid === 'string' && m.uuid.startsWith('local-') && !written(m));
+  if (first < 0) return disk;
+  return [...disk, ...current.slice(first).filter((m) => !(m.uuid && onDisk.has(m.uuid)))];
+}
+
 /** Непустой ли черновик. */
 const hasDraft = (d?: Draft) => !!d && (!!d.text.trim() || d.images.length > 0);
 
@@ -294,7 +327,7 @@ export function App() {
       const msgs = await window.api.loadSession(id);
       updateView(id, (v) => ({
         ...v,
-        messages: Array.isArray(msgs) ? msgs : [{ type: 'local-notice', text: t('Не удалось прочитать сессию: {error}', { error: String((msgs as any)?.error) }), tone: 'error' }],
+        messages: Array.isArray(msgs) ? keepUnwritten(msgs, v.messages) : [{ type: 'local-notice', text: t('Не удалось прочитать сессию: {error}', { error: String((msgs as any)?.error) }), tone: 'error' }],
         loaded: true,
         loading: false,
         loadedAt: Date.now(),
@@ -1618,8 +1651,8 @@ export function App() {
         <div className="banner">
           <span className="banner-text">
             {activeAuto.resetsAt
-              ? t('Лимит кончился. Продолжу сам, когда он сбросится ({when}).', { when: resetText(activeAuto.resetsAt) })
-              : t('Лимит кончился. Продолжу сам, когда он сбросится.')}
+              ? t('Лимит кончился. Продолжу сам {when}.', { when: resetText(activeAuto.resetsAt) })
+              : t('Лимит кончился. Продолжу сам после сброса.')}
           </span>
           <span className="banner-actions">
             <button className="btn small ghost" onClick={() => activeId && window.api.setAutoContinue(activeId, false)}>
@@ -1781,6 +1814,15 @@ export function App() {
             toggleRemote(sess, enable);
           }}
           onStop={(id) => window.api.stop(id)}
+          onMarkUnread={(id, unread) => {
+            // Непрочитана — серая точка «Claude закончил (не прочитано)», пока не откроешь сессию
+            // (у открытой сейчас — до следующего клика по ней). Прочитана — как будто открыл.
+            if (unread) setUnseen((prev) => ({ ...prev, [id]: 'done' }));
+            else {
+              clearUnseen(id);
+              setSeenAt((prev) => ({ ...prev, [id]: Date.now() }));
+            }
+          }}
           onOpenFolder={(cwd) => window.api.openPath('', cwd)}
           onNewGroup={(sessionId) => setDialog({ kind: 'group-new', sessionId })}
           onImportDesktop={async () => {
