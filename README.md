@@ -9,12 +9,14 @@ A Windows desktop app for [Claude Code](https://code.claude.com) in the style of
 ## Features
 
 - **Sessions sidebar like the desktop app.** Pinned, your own groups and Recents. Forks are nested under their parent. Drag and drop with a live placeholder, per-group sorting, double-click to rename. Groups and pins can be imported from the Claude desktop app.
+- **Search through the text of all sessions.** The sidebar search finds sessions by title and by what was said in them, with a snippet of each match; a click opens the session right at that message with Ctrl+F already filled in. Matches only in commands, tool output or thinking are listed separately as "deeper". It uses the ripgrep that ships inside the SDK's `claude.exe`, so gigabytes of transcripts are searched in about a second, with no index and no background work.
 - **Several accounts, chosen per session.** The terminal login of Claude Code itself plus any number of Anthropic API keys. Switching the account of a session restarts its process and continues the conversation with full history.
 - **Usage limits.** 5-hour and weekly rings for accounts that have subscription limits, refreshed in the background.
 - **Connection guard.** Before talking to Claude the app checks that its servers are reachable from a supported country. If not, messages wait in a queue and go out by themselves when the connection is back.
 - **Desktop-style conversation.** Grouped tool calls ("Ran 3 commands, edited 1 file") with image thumbnails and a viewer, message actions (copy, fork, chapter, read aloud, rewind, edit), double Esc to rewind, side chat and quote for selected text, Ctrl+F search, a message queue while Claude is working.
 - **Panels.** Files (changes of the session and a folder tree), a PowerShell terminal, a built-in browser that Claude can drive, local artifacts (HTML pages Claude publishes).
 - **Remote Control.** Continue a session from the Claude mobile app or claude.ai/code.
+- **Take over a session.** If a session is open in the Claude desktop app or in a terminal, "Take over here" closes it there (only that session's Claude Code process) so the conversation doesn't split into two branches.
 - **Automation.** Auto-continue after a usage limit resets, scheduled tasks.
 - **Small things.** Drafts and queued messages survive restarts, the reading position survives window resizes, statuses like the desktop app (running, waiting for you, done, limit, interrupted).
 - **Interface in English or Russian** (the button in the sidebar header).
@@ -66,7 +68,14 @@ export function register(ctx) {
   //   netEvent()          — tell the connection guard that the network may have changed
   return { cancelAll() { /* called on exit */ } };
 }
+
+// Optional: buttons in the sidebar header, right of "Claude Shell"
+export const headerButtons = [
+  { id: 'my-app', title: { en: 'Open my app', ru: '…' }, svg: '<circle cx="12" cy="12" r="8"/>', run() { /* … */ } },
+];
 ```
+
+`svg` is the inside of a 24×24 `<svg>` drawn with `currentColor` strokes, like the app's own icons.
 
 A claude.ai sign-in module declares `features = { claudeaiLogin: true }`. The Accounts window then shows a "Sign in with claude.ai" section that calls these IPC channels, which the module must handle:
 

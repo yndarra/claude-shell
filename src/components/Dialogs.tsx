@@ -323,7 +323,7 @@ export function ConfirmDialog(props: { heading: string; text: ReactNode; confirm
 }
 
 /** Предупреждение: сессию держит десктоп или терминал. */
-export function BusyDialog({ holders, onForce, onClose }: { holders: Holder[]; onForce: () => void; onClose: () => void }) {
+export function BusyDialog({ holders, onForce, onTakeOver, onClose }: { holders: Holder[]; onForce: () => void; onTakeOver: () => void; onClose: () => void }) {
   return (
     <Modal title={t('Сессия открыта в другом месте')} onClose={onClose} width={500}>
       <p className="modal-text">{t('Эту сессию сейчас держит другой процесс Claude:')}</p>
@@ -343,8 +343,12 @@ export function BusyDialog({ holders, onForce, onClose }: { holders: Holder[]; o
         <button className="btn ghost" onClick={onClose}>
           {t('Отмена')}
         </button>
-        <button className="btn primary" onClick={onForce}>
-          {t('Продолжить здесь')}
+        {/* Всё равно здесь — риск двух веток; «Забрать сюда» закрывает сессию там и отправляет */}
+        <button className="btn ghost" onClick={onForce}>
+          {t('Всё равно здесь')}
+        </button>
+        <button className="btn primary" onClick={onTakeOver} title={t('Закрыть сессию там и отправить здесь. Если там идёт ответ, он оборвётся')}>
+          {t('Забрать сюда')}
         </button>
       </div>
     </Modal>

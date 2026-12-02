@@ -70,6 +70,7 @@ const en: Record<string, string> = {
   'Есть черновик': 'Unsent draft',
   'Сообщение ждёт связь с Claude': 'Message is waiting for a connection to Claude',
   'Лимит кончился — продолжу сам после сброса': 'Limit reached — will continue automatically after reset',
+  'В этой сессии идёт задача по расписанию': 'A scheduled task runs in this session',
 
   // Меню сессии
   'Открепить': 'Unpin',
@@ -143,6 +144,19 @@ const en: Record<string, string> = {
   'Обновлено {ago}': 'Updated {ago}',
   'Обновить сейчас': 'Refresh now',
   'Лимиты — нажми для подробностей': 'Limits — click for details',
+  'Открыть на этом месте': 'Open at this place',
+  'Ты': 'You',
+  'Совпадений в переписке: {n}': 'Matches in the conversation: {n}',
+  'Совпадений: {n}': 'Matches: {n}',
+  'В тексте сессий': 'In session text',
+  'Показать ещё ({n})': 'Show more ({n})',
+  'Глубже: команды, выводы, размышления': 'Deeper: commands, outputs, thinking',
+  'Глубже: ещё {n} — в командах, выводах, размышлениях': 'Deeper: {n} more — in commands, outputs, thinking',
+  'Ищу в тексте сессий…': 'Searching session text…',
+  'Не удалось искать по тексту: {error}': "Couldn't search the text: {error}",
+  'Субагент': 'Subagent',
+  'Инструменты': 'Tools',
+  'Служебное': 'Internal',
 };
 
 export default en;

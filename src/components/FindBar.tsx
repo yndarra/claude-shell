@@ -22,8 +22,14 @@ export function FindBar(props: {
   /** Перед прокруткой к совпадению — отлепить ленту от низа */
   onJump: () => void;
   onClose: () => void;
+  /** Открыли из поиска по всем сессиям: сразу этот запрос… */
+  initialQuery?: string;
+  /** …и встать на совпадение внутри этого сообщения (data-uuid записи ленты) */
+  focusUuid?: string;
 }) {
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(props.initialQuery ?? '');
+  // Сообщение из поиска по всем сессиям — только для первого поиска, дальше обычный порядок
+  const focusRef = useRef(props.focusUuid);
   const [info, setInfo] = useState({ i: 0, n: 0 });
   const inputRef = useRef<HTMLInputElement>(null);
   const ranges = useRef<Range[]>([]);
@@ -91,7 +97,11 @@ export function FindBar(props: {
       return;
     }
     CSS.highlights?.set('find', new Highlight(...found));
+    const focusEl = !keep && focusRef.current ? col.querySelector(`[data-uuid="${CSS.escape(focusRef.current)}"]`) : null;
+    focusRef.current = undefined;
+    const focusIdx = focusEl ? found.findIndex((r) => focusEl.contains(r.startContainer)) : -1;
     if (keep) cur.current = Math.min(cur.current, found.length - 1);
+    else if (focusIdx >= 0) cur.current = focusIdx;
     else {
       const top = props.scrollEl!.getBoundingClientRect().top;
       const idx = found.findIndex((r) => r.getBoundingClientRect().bottom > top);

@@ -633,6 +633,52 @@ export function findSessionHolders(sessionId) {
   });
 }
 
+/**
+ * «Забрать сюда»: закрыть чужие процессы Claude Code, которые держат сессию (десктоп, терминал,
+ * фоновая claude --bg), чтобы продолжить её здесь без второй ветки переписки.
+ *
+ * Закрываем только процессы CLI: claude.exe, у которого в командной строке id этой сессии и признак
+ * CLI (--resume, --session-id, --bg, stream-json). Окна десктопа (тоже claude.exe, но без id сессии)
+ * и наши собственные процессы не трогаем. taskkill /T — вместе с дочерними (MCP-серверы, команды).
+ * Если там как раз шёл ответ — он оборвётся; сама переписка в файле остаётся как есть.
+ * Потом ждём, пока процессы действительно исчезнут (до 6 с).
+ * @returns {Promise<{ closed: { pid: number, where: string }[], left: { pid: number, where: string }[] }>}
+ */
+export function takeOverSession(sessionId) {
+  const id = String(sessionId).toLowerCase();
+  if (!/^[0-9a-f-]{36}$/.test(id)) return Promise.resolve({ closed: [], left: [] });
+  const script =
+    "Get-CimInstance Win32_Process -Filter \"Name='claude.exe'\" | " +
+    'ForEach-Object { "$($_.ProcessId)|$($_.ParentProcessId)|$($_.CommandLine)" }';
+  const list = () =>
+    new Promise((resolve) => {
+      execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { windowsHide: true, timeout: 10_000, maxBuffer: 4 * 1024 * 1024 }, (err, stdout) => {
+        if (err) return resolve([]);
+        const out = [];
+        for (const line of String(stdout).split(/\r?\n/)) {
+          const [pidStr, parentStr, ...rest] = line.split('|');
+          const pid = Number(pidStr);
+          const cmd = rest.join('|');
+          if (!pid || Number(parentStr) === process.pid || !cmd.toLowerCase().includes(id)) continue;
+          if (!/--resume|--session-id|--bg|stream-json/i.test(cmd)) continue;
+          out.push({ pid, where: describeHolder(cmd) });
+        }
+        resolve(out);
+      });
+    });
+  const kill = (pid) => new Promise((resolve) => execFile('taskkill.exe', ['/PID', String(pid), '/T', '/F'], { windowsHide: true, timeout: 10_000 }, () => resolve(undefined)));
+  return (async () => {
+    const found = await list();
+    for (const h of found) await kill(h.pid);
+    let left = found;
+    for (let i = 0; i < 20 && left.length; i++) {
+      await new Promise((r) => setTimeout(r, 300));
+      left = await list();
+    }
+    return { closed: found.filter((h) => !left.some((l) => l.pid === h.pid)), left };
+  })();
+}
+
 /** Человеческое описание, кто держит сессию, по пути к claude.exe. */
 function describeHolder(cmd) {
   const c = cmd.toLowerCase();

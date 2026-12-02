@@ -4,7 +4,8 @@ import { app, BrowserWindow, ipcMain, dialog, shell, nativeTheme, Notification, 
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { APP_DIR, HOME, INSTALLED_EXE, APP_USER_MODEL_ID, buildChildEnv } from './env.mjs';
+import { APP_DIR, HOME, INSTALLED_EXE, APP_USER_MODEL_ID, CLI_EXE, buildChildEnv } from './env.mjs';
+import { searchSessionsText } from './search.mjs';
 import { query } from '@anthropic-ai/claude-agent-sdk';
 import {
   loadConfig,
@@ -39,6 +40,8 @@ import {
   forkSession,
   trashSession,
   scanHolders,
+  takeOverSession,
+  PROJECTS_DIR,
   messageTimes,
   loadSessionLinear,
   sessionFiles,
@@ -462,6 +465,38 @@ handle('cs:set-sidebar', (sb) => {
 });
 // Кто ещё держит сессии (десктоп, Warp, claude --bg): { id сессии → [{ pid, where }] }
 handle('cs:holders', () => scanHolders());
+// Кнопка необязательного модуля в шапке боковой панели
+handle('cs:extra-action', async (id) => {
+  const b = extras.buttons.find((x) => x.id === id);
+  if (!b) return false;
+  await b.run();
+  return true;
+});
+// «Забрать сюда»: закрыть чужие процессы сессии (десктоп, терминал), чтобы писать здесь без второй ветки
+handle('cs:take-over', async (id) => {
+  const r = await takeOverSession(id);
+  log(`take-over ${id}: closed ${r.closed.map((h) => h.pid).join(',') || '-'}, left ${r.left.map((h) => h.pid).join(',') || '-'}`);
+  return r;
+});
+
+// Поиск по тексту всех сессий (поле поиска в боковой панели). Новый запрос обрывает предыдущий:
+// тот возвращает { cancelled: true }, и окно его ответ не показывает.
+/** @type {{ killed: boolean, kill?: () => void } | null} */
+let searchToken = null;
+handle('cs:search-text', async (q) => {
+  if (searchToken) {
+    searchToken.killed = true;
+    searchToken.kill?.();
+  }
+  const token = (searchToken = { killed: false });
+  try {
+    const r = await searchSessionsText({ query: String(q ?? ''), rgExe: CLI_EXE, projectsDir: PROJECTS_DIR, token });
+    log(`search «${String(q).slice(0, 40)}»: ${r.hits.length} sessions, ${r.ms} ms${r.cancelled ? ' (cancelled)' : ''}`);
+    return r;
+  } finally {
+    if (searchToken === token) searchToken = null;
+  }
+});
 
 handle('cs:config', () => ({
   ...publicConfig(),
@@ -470,7 +505,10 @@ handle('cs:config', () => ({
   queue: manager.queueList(),
   net: getNetState(),
   // Что умеет эта сборка: вход через claude.ai есть, только если подключён модуль extras
-  features: { claudeaiLogin: !!extras.features.claudeaiLogin },
+  features: {
+    claudeaiLogin: !!extras.features.claudeaiLogin,
+    headerButtons: extras.buttons.map(({ id, title, svg }) => ({ id, title, svg })),
+  },
 }));
 handle('cs:clear-interrupted', (id) => {
   setInterrupted([], [id]);
@@ -619,17 +657,52 @@ handle('cs:apply-update', (restart) => {
 /**
  * Слежка за собственными файлами: после `npm run build` (dist) или правки electron/*.mjs
  * окно показывает плашку «Обновление готово». Работает на событиях ОС, без опроса.
+ *
+ * Событие ОС — ещё не правка: Windows сообщает и о простом чтении файла (время последнего
+ * доступа — включено по умолчанию), и о смене атрибутов (резервное копирование, антивирус,
+ * grep по исходникам). Поэтому сверяем время изменения и размер с тем, что было при запуске:
+ * не поменялись — файл только прочитали, плашку не показываем.
  */
 function watchSelf() {
   let mainChanged = false;
   let uiChanged = false;
   let timer = /** @type {NodeJS.Timeout | null} */ (null);
+  /** Отпечаток файла: время изменения и размер ('' — файла нет). */
+  const stamp = (rel) => {
+    try {
+      const st = fs.statSync(path.join(ROOT, rel));
+      return `${st.mtimeMs}:${st.size}`;
+    } catch {
+      return '';
+    }
+  };
+  /** @type {Map<string, string>} отпечатки на момент запуска (или последней замеченной правки) */
+  const known = new Map();
+  const relevant = (f) => (f.startsWith('electron/') && /\.(mjs|cjs)$/.test(f)) || f === 'dist/index.html';
+  const scan = (dir) => {
+    let names = [];
+    try {
+      names = fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const d of names) {
+      const rel = `${dir}/${d.name}`;
+      if (d.isDirectory()) scan(rel);
+      else if (relevant(rel)) known.set(rel, stamp(rel));
+    }
+  };
+  scan('electron');
+  known.set('dist/index.html', stamp('dist/index.html'));
   try {
     fs.watch(ROOT, { recursive: true }, (_e, file) => {
       const f = String(file ?? '').replace(/\\/g, '/');
-      if (f.startsWith('electron/') && /\.(mjs|cjs)$/.test(f)) mainChanged = true;
-      else if (f === 'dist/index.html') uiChanged = true;
-      else return;
+      if (!relevant(f)) return;
+      const now = stamp(f);
+      if (known.get(f) === now) return; // только прочитали — содержимое то же
+      known.set(f, now);
+      if (f === 'dist/index.html') uiChanged = true;
+      else mainChanged = true;
       if (timer) clearTimeout(timer);
       timer = setTimeout(() => emit({ kind: 'update-ready', restart: mainChanged, ui: uiChanged }), 1500);
     });
@@ -706,10 +779,16 @@ function applyAppDetails() {
 // Каждый .mjs в electron/extras, который отдаёт register(ctx), подключается при запуске.
 // Модуль может объявить features (что он добавляет — например, { claudeaiLogin: true }:
 // окно тогда показывает вход через claude.ai) и вернуть { cancelAll } — его вызовут при выходе.
+// Ещё модуль может отдать headerButtons — кнопки в шапке боковой панели, справа от «Claude Shell»:
+//   export const headerButtons = [{ id, title: { ru, en }, svg: '<path …/>' (внутренность <svg 0 0 24 24>), run() }]
 // Так вход через claude.ai и личные связки живут вне репозитория (см. README).
 
 /** Подключённые модули и то, что они добавляют. */
-const extras = { mods: /** @type {{ name: string, api: any }[]} */ ([]), features: /** @type {Record<string, boolean>} */ ({}) };
+const extras = {
+  mods: /** @type {{ name: string, api: any }[]} */ ([]),
+  features: /** @type {Record<string, boolean>} */ ({}),
+  buttons: /** @type {{ id: string, title: any, svg: string, run: () => any }[]} */ ([]),
+};
 
 /** Подключить модули из electron/extras (нет папки — ничего не делаем). */
 async function loadExtras(ctx) {
@@ -729,6 +808,7 @@ async function loadExtras(ctx) {
       const api = await mod.register(ctx);
       extras.mods.push({ name: f, api });
       Object.assign(extras.features, mod.features ?? {});
+      for (const b of mod.headerButtons ?? []) if (b?.id && typeof b.run === 'function') extras.buttons.push(b);
     } catch (e) {
       log(`extra ${f} failed: ${e?.stack ?? e}`);
     }

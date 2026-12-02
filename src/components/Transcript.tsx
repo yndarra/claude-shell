@@ -822,7 +822,7 @@ export function Transcript({
             <MessageActions text={turnEnd.get(i)!} uuid={item.uuid} ts={item.ts} api={actions} />
           ) : null;
         return (
-          <div key={item.key} id={uuid && footer ? `msg-${uuid}` : undefined} className={`item item-${item.kind} ${footer ? 'has-actions' : ''}`}>
+          <div key={item.key} id={uuid && footer ? `msg-${uuid}` : undefined} data-uuid={uuid} className={`item item-${item.kind} ${footer ? 'has-actions' : ''}`}>
             <ItemView item={item} cwd={cwd} running={running} sessionId={sessionId} />
             {footer}
           </div>

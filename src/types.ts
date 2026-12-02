@@ -154,6 +154,20 @@ export type UnseenKind = 'review' | 'done' | 'error' | 'limit' | 'waiting' | 'in
 export type NetState = { ok: boolean | null; reason: '' | 'offline' | 'country'; country: string; checkedAt: number; error?: string };
 export type QueueItem = { sessionId: string; localId: string; queuedAt: number };
 export type Holder = { pid: number; where: string };
+/** Совпадение поиска по тексту сессий: фрагменты переписки и (если там пусто) — «глубже» */
+export type SearchHit = {
+  sessionId: string;
+  dialog: { role: 'user' | 'assistant'; snippet: string; uuid: string; at: number }[];
+  dialogCount: number;
+  /** Совпадений в командах, выводе инструментов, размышлениях, субагентах */
+  deepCount: number;
+  /** Совпавших строк больше, чем разобрали (числа — «не меньше») */
+  more: boolean;
+  deep?: { where: string; snippet: string };
+};
+export type SearchResult = { hits: SearchHit[]; ms: number; cancelled?: boolean };
+/** Кнопка в шапке боковой панели от необязательного модуля (electron/extras) */
+export type HeaderButton = { id: string; title: string | { ru: string; en: string }; svg: string };
 export type BrowserState = { open: boolean; url: string; title: string; loading: boolean; canBack: boolean; canForward: boolean };
 export type Artifact = { id: string; title: string; version: number; url: string; file?: string; updatedAt?: number };
 
@@ -181,8 +195,9 @@ export type PublicConfig = {
   /** Язык интерфейса и сообщений главного процесса */
   language?: 'ru' | 'en';
   live: LiveState[];
-  /** Что умеет эта сборка: claudeaiLogin — подключён необязательный модуль входа через claude.ai */
-  features?: { claudeaiLogin?: boolean };
+  /** Что умеет эта сборка: claudeaiLogin — подключён необязательный модуль входа через claude.ai;
+   *  headerButtons — кнопки модулей в шапке боковой панели */
+  features?: { claudeaiLogin?: boolean; headerButtons?: HeaderButton[] };
   pending: PermissionRequest[];
   queue: QueueItem[];
   net: NetState;
@@ -251,6 +266,12 @@ export type Api = {
   generateTitle(id: string): Promise<{ title: string } | { error: string }>;
   setSidebar(sb: SidebarState): Promise<unknown>;
   holders(): Promise<Record<string, Holder[]>>;
+  /** Закрыть чужие процессы сессии (десктоп, терминал), чтобы продолжить её здесь */
+  takeOver(id: string): Promise<{ closed: Holder[]; left: Holder[] } | { error: string }>;
+  /** Поиск по тексту всех сессий */
+  searchText(query: string): Promise<SearchResult | { error: string }>;
+  /** Нажата кнопка модуля в шапке */
+  extraAction(id: string): Promise<boolean | { error: string }>;
   importDesktop(): Promise<{ groups: number; pinned: number; sessions: number } | { error: string }>;
   setAutoContinue(sessionId: string, on: boolean): Promise<unknown>;
   autoContinueSettings(partial: Partial<Pick<AutoContinue, 'enabled' | 'text'>>): Promise<unknown>;

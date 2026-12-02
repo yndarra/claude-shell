@@ -102,6 +102,8 @@ const en: Record<string, string> = {
   'Разрешения': 'Permissions',
   'Задача запускается, пока приложение открыто. Пропущенный запуск (приложение было закрыто) выполнится при следующем старте, если прошло не больше 12 часов. Если Claude спросит разрешение — придёт уведомление, и задача подождёт ответа.':
     'Tasks run while the app is open. A missed run (the app was closed) runs at the next start if no more than 12 hours have passed. If Claude asks for permission, you’ll get a notification and the task will wait for your answer.',
+  'Всё равно здесь': 'Continue here anyway',
+  'Закрыть сессию там и отправить здесь. Если там идёт ответ, он оборвётся': 'Close the session there and send here. A reply in progress there will be cut off',
 };
 
 export default en;

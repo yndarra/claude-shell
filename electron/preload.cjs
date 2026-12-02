@@ -18,6 +18,9 @@ contextBridge.exposeInMainWorld('api', {
   generateTitle: (id) => invoke('cs:generate-title', id),
   setSidebar: (sb) => invoke('cs:set-sidebar', sb),
   holders: () => invoke('cs:holders'),
+  takeOver: (id) => invoke('cs:take-over', id),
+  searchText: (query) => invoke('cs:search-text', query),
+  extraAction: (id) => invoke('cs:extra-action', id),
   importDesktop: () => invoke('cs:import-desktop'),
 
   // Настройки и аккаунты

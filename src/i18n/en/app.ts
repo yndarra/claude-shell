@@ -185,6 +185,12 @@ const en: Record<string, string> = {
     'The conversation file will go to the Windows Recycle Bin — you can restore it from there.',
   'Её ветки (форки) останутся отдельными сессиями.': 'Its branches (forks) will remain separate sessions.',
   'Не удалось удалить: {error}': "Couldn't delete: {error}",
+  'Не удалось забрать сессию: {error}': "Couldn't take the session over: {error}",
+  'Не удалось закрыть: {where}': "Couldn't close: {where}",
+  'Закрыто: {where}. Сессия теперь только здесь': 'Closed: {where}. The session is now only here',
+  'Забираю…': 'Taking over…',
+  'Забрать сюда': 'Take over here',
+  'Закрыть сессию в: {where} — и писать здесь без второй ветки. Если там идёт ответ, он оборвётся': 'Close the session in: {where} — and continue here without a second branch. A reply in progress there will be cut off',
 };
 
 export default en;

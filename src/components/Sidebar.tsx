@@ -14,14 +14,14 @@
 // так что можно положить и в конец группы); у края список прокручивается сам, колесо работает.
 // Ширина панели — перетаскиванием правого края.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { Account, AccountInfo, Holder, Limits, LiveState, NetState, SessionInfo, SidebarGroup, SidebarState, SortMode, UnseenKind } from '../types';
+import type { Account, AccountInfo, HeaderButton, Holder, Limits, LiveState, NetState, SearchHit, SessionInfo, SidebarGroup, SidebarState, SortMode, UnseenKind } from '../types';
 import { baseName, relTime } from '../lib/format';
 import { getLang, setLang, t } from '../lib/i18n';
 import { ContextMenu, type ContextAction } from './Menu';
 import { LimitRings } from './Limits';
 import { IconArchive, IconChevronRight, IconClock, IconFolderPlus, IconLock, IconPlus, IconSearch, IconSidebar, IconUsers, IconWarn, IconX } from './Icons';
 
-type Status = 'waiting' | 'running' | 'queued' | 'auto' | UnseenKind | 'draft' | '';
+type Status = 'waiting' | 'running' | 'queued' | 'auto' | UnseenKind | 'scheduled' | 'draft' | '';
 
 /** Куда ляжет перетаскиваемая сессия: место в разделе или среди веток одного родителя. */
 /** Место фантома. hidden — фантом невидим, но держит место (цель — свёрнутая группа: иначе
@@ -42,6 +42,8 @@ export type SidebarProps = {
   queued: Set<string>;
   limitHit: Set<string>;
   autoPending: Set<string>;
+  /** Сессии, в которых идёт задача по расписанию (режим «в той же сессии») */
+  scheduled: Set<string>;
   holders: Record<string, Holder[]>;
   net: NetState | null;
   accounts: Account[];
@@ -65,6 +67,10 @@ export type SidebarProps = {
   onRefreshLimits: (accountId: string) => Promise<unknown> | void;
   onLogin: (accountId: string) => void;
   onCollapse: () => void;
+  /** Поиск по тексту всех сессий: открыть сессию и поиск по её переписке (uuid — нужное сообщение) */
+  onOpenFound: (id: string, query: string, uuid?: string) => void;
+  /** Кнопки необязательных модулей в шапке (справа от «Claude Shell») */
+  headerButtons: HeaderButton[];
 };
 
 // Варианты сортировки раздела (для меню по правому клику).
@@ -191,6 +197,42 @@ export function Sidebar(props: SidebarProps) {
   const q = query.trim().toLowerCase();
   const found = q ? visible.filter((s) => s.title.toLowerCase().includes(q) || s.firstPrompt.toLowerCase().includes(q) || s.cwd.toLowerCase().includes(q)) : [];
 
+  // Поиск по тексту всех сессий (как Ctrl+F, но по всем сразу). Ищет главный процесс (ripgrep по
+  // .jsonl), с паузой после набора; новый запрос обрывает прошлый. Пока ищем, прошлые результаты
+  // остаются на месте. Сначала — совпадения в переписке; в командах, выводах и размышлениях —
+  // «глубже»: сами, если в переписке ничего нет, иначе по кнопке.
+  const [text, setText] = useState<{ q: string; hits: Map<string, SearchHit>; busy: boolean; error?: string }>({ q: '', hits: new Map(), busy: false });
+  const [showDeep, setShowDeep] = useState(false);
+  const [textLimit, setTextLimit] = useState(30);
+  const latestQ = useRef('');
+  useEffect(() => {
+    const qq = query.trim();
+    latestQ.current = qq;
+    setShowDeep(false);
+    setTextLimit(30);
+    if (qq.length < 2) {
+      setText({ q: '', hits: new Map(), busy: false });
+      return;
+    }
+    setText((r) => ({ ...r, busy: true }));
+    const id = window.setTimeout(async () => {
+      const r = await window.api.searchText(qq);
+      if (latestQ.current !== qq) return; // уже ищем другое
+      if (!r || 'error' in r) return setText({ q: qq, hits: new Map(), busy: false, error: r?.error ?? '' });
+      if (r.cancelled) return;
+      setText({ q: qq, hits: new Map(r.hits.map((h) => [h.sessionId, h])), busy: false });
+    }, 350);
+    return () => window.clearTimeout(id);
+  }, [query]);
+  const byId = useMemo(() => new Map(visible.map((s) => [s.id, s])), [visible]);
+  const foundIds = new Set(found.map((s) => s.id));
+  const recency = (h: SearchHit) => byId.get(h.sessionId)?.lastModified ?? 0;
+  // Совпадения только в тексте (по названию сессия уже есть выше — у неё фрагмент под названием)
+  const textHits = q && text.q ? [...text.hits.values()].filter((h) => byId.has(h.sessionId) && !foundIds.has(h.sessionId)) : [];
+  const dialogHits = textHits.filter((h) => h.dialogCount).sort((a, b) => recency(b) - recency(a));
+  const deepHits = textHits.filter((h) => !h.dialogCount).sort((a, b) => recency(b) - recency(a));
+  const hitOf = (id: string) => (q && text.q ? text.hits.get(id) : undefined);
+
   // Раздел сессии: закреплена → Pinned, в группе → группа, иначе Recents
   const groupIds = new Set(sb.groups.map((g) => g.id));
   const isPinned = (s: SessionInfo) => pinnedList.includes(s.id);
@@ -234,9 +276,14 @@ export function Sidebar(props: SidebarProps) {
     if (props.waiting.has(s.id)) return 'waiting';
     if (props.live[s.id]?.running) return 'running';
     if (props.queued.has(s.id)) return 'queued';
+    // Лимит кончился и включено автопродолжение — значок лимита (не часы), пока лимит не сбросится
     if (props.autoPending.has(s.id)) return 'auto';
+    const unseen = props.unseen[s.id];
+    if (unseen) return unseen;
+    // Синие часы — только у сессий с задачей по расписанию
+    if (props.scheduled.has(s.id)) return 'scheduled';
     // Черновик — самый слабый значок: уступает остальным и не гаснет от клика
-    return props.unseen[s.id] ?? (props.drafts.has(s.id) ? 'draft' : '');
+    return props.drafts.has(s.id) ? 'draft' : '';
   };
 
   // ───────────── Изменения панели ─────────────
@@ -684,7 +731,7 @@ export function Sidebar(props: SidebarProps) {
   };
 
   // ───────────── Отрисовка ─────────────
-  const renderRow = (s: SessionInfo, depth: number, ctx: RowCtx | null): React.ReactNode => {
+  const renderRow = (s: SessionInfo, depth: number, ctx: RowCtx | null, hit?: SearchHit): React.ReactNode => {
     const flat = !ctx;
     const kids = flat ? [] : children.get(s.id) ?? [];
     const collapsed = !!sb.collapsed[s.id];
@@ -706,7 +753,9 @@ export function Sidebar(props: SidebarProps) {
           onMouseDown={(e) => !flat && !editing && startPress(e, 'session', s.id, s.title)}
           onClick={() => {
             if (justDragged.current || editing) return;
-            props.onSelect(s.id);
+            // Нашлась по тексту — открыть сразу на совпадении (с поиском по переписке)
+            if (hit) props.onOpenFound(s.id, text.q, hit.dialog[0]?.uuid);
+            else props.onSelect(s.id);
           }}
           onDoubleClick={() => setRenaming({ kind: 'session', id: s.id })}
           onContextMenu={(e) => {
@@ -756,6 +805,29 @@ export function Sidebar(props: SidebarProps) {
               </span>
             ) : null)}
         </div>
+        {/* Поиск по тексту: где нашлось — фрагменты переписки (клик — открыть на этом месте) */}
+        {hit && (hit.dialog.length > 0 || hit.deep) && (
+          <div className="hit-snippets" style={{ paddingLeft: 20 + depth * 16 }}>
+            {hit.dialog.length > 0
+              ? hit.dialog.slice(0, 2).map((d, i) => (
+                  <div key={i} className="hit-snippet" title={t('Открыть на этом месте')} onClick={() => props.onOpenFound(s.id, text.q, d.uuid)}>
+                    <span className="hit-who">{d.role === 'user' ? t('Ты') : 'Claude'}:</span> <Marked text={d.snippet} q={text.q} />
+                  </div>
+                ))
+              : hit.deep && (
+                  <div className="hit-snippet deep" onClick={() => props.onOpenFound(s.id, text.q)}>
+                    <span className="hit-who">{deepLabel(hit.deep.where)}:</span> <Marked text={hit.deep.snippet} q={text.q} />
+                  </div>
+                )}
+            {(hit.dialogCount || hit.deepCount) > 2 && (
+              <div className="hit-count">
+                {hit.dialogCount
+                  ? t('Совпадений в переписке: {n}', { n: hit.dialogCount + (hit.more ? '+' : '') })
+                  : t('Совпадений: {n}', { n: hit.deepCount + (hit.more ? '+' : '') })}
+              </div>
+            )}
+          </div>
+        )}
         {kids.length > 0 &&
           !collapsed &&
           withPlaceholder(
@@ -829,6 +901,17 @@ export function Sidebar(props: SidebarProps) {
         </button>
         <span className="app-name">Claude Shell</span>
         <span className="sidebar-top-spacer" />
+        {/* Кнопки необязательных модулей (electron/extras): например, открыть свои программы */}
+        {props.headerButtons.map((b) => (
+          <button
+            key={b.id}
+            className="icon-btn no-drag head-extra"
+            title={typeof b.title === 'string' ? b.title : b.title[getLang()] ?? b.title.ru}
+            onClick={() => window.api.extraAction(b.id)}
+          >
+            <svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" dangerouslySetInnerHTML={{ __html: b.svg }} />
+          </button>
+        ))}
         {/* Язык интерфейса: RU ⇄ EN. Окно перезагружается — все строки пересчитываются сразу */}
         <button
           className="lang-btn no-drag"
@@ -880,8 +963,28 @@ export function Sidebar(props: SidebarProps) {
       >
         {q ? (
           <div className="session-group">
-            {found.map((s) => renderRow(s, 0, null))}
-            {!found.length && <div className="empty-list">{t('Ничего не найдено')}</div>}
+            {found.map((s) => renderRow(s, 0, null, hitOf(s.id)))}
+            {dialogHits.length > 0 && <div className="group-name search-sub">{t('В тексте сессий')}</div>}
+            {dialogHits.slice(0, textLimit).map((h) => renderRow(byId.get(h.sessionId)!, 0, null, h))}
+            {dialogHits.length > textLimit && (
+              <button className="search-more" onClick={() => setTextLimit((n) => n + 50)}>
+                {t('Показать ещё ({n})', { n: dialogHits.length - textLimit })}
+              </button>
+            )}
+            {deepHits.length > 0 &&
+              (showDeep || (!found.length && !dialogHits.length) ? (
+                <>
+                  <div className="group-name search-sub">{t('Глубже: команды, выводы, размышления')}</div>
+                  {deepHits.slice(0, 60).map((h) => renderRow(byId.get(h.sessionId)!, 0, null, h))}
+                </>
+              ) : (
+                <button className="search-more" onClick={() => setShowDeep(true)}>
+                  {t('Глубже: ещё {n} — в командах, выводах, размышлениях', { n: deepHits.length })}
+                </button>
+              ))}
+            {text.busy && <div className="search-status">{t('Ищу в тексте сессий…')}</div>}
+            {!text.busy && text.error && <div className="search-status">{t('Не удалось искать по тексту: {error}', { error: text.error })}</div>}
+            {!text.busy && !found.length && !dialogHits.length && !deepHits.length && <div className="empty-list">{t('Ничего не найдено')}</div>}
           </div>
         ) : showArchived ? (
           <div className="session-group">
@@ -1044,6 +1147,30 @@ function ordered(list: SessionInfo[], manual: string[] | undefined, cmp: (a: Ses
   });
 }
 
+/** Текст фрагмента с подсвеченными вхождениями запроса (без учёта регистра). */
+function Marked({ text, q }: { text: string; q: string }) {
+  const parts: React.ReactNode[] = [];
+  const low = text.toLowerCase();
+  const needle = q.toLowerCase();
+  let i = 0;
+  if (needle)
+    for (let j = low.indexOf(needle); j !== -1; j = low.indexOf(needle, i)) {
+      if (j > i) parts.push(text.slice(i, j));
+      parts.push(<mark key={j}>{text.slice(j, j + needle.length)}</mark>);
+      i = j + needle.length;
+    }
+  parts.push(text.slice(i));
+  return <>{parts}</>;
+}
+
+/** Где нашлось «глубже» — подпись перед фрагментом. */
+function deepLabel(where: string) {
+  if (where === 'thinking') return t('Размышления');
+  if (where === 'agent') return t('Субагент');
+  if (where === 'tool') return t('Инструменты');
+  return t('Служебное');
+}
+
 /** Значок состояния справа от сессии (вместо времени). */
 function StatusIcon({ status }: { status: Status }) {
   switch (status) {
@@ -1070,8 +1197,11 @@ function StatusIcon({ status }: { status: Status }) {
         </span>
       );
     case 'auto':
+      // Тот же значок, что у «лимит кончился»: автопродолжение — подробность, о ней говорит подсказка
+      return <span className="st st-error" title={t('Лимит кончился — продолжу сам после сброса')} />;
+    case 'scheduled':
       return (
-        <span className="st-icon auto" title={t('Лимит кончился — продолжу сам после сброса')}>
+        <span className="st-icon scheduled" title={t('В этой сессии идёт задача по расписанию')}>
           <IconClock size={13} />
         </span>
       );

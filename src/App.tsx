@@ -231,6 +231,14 @@ export function App() {
   const [panel, setPanel] = useState<'files' | 'terminal' | 'side' | null>(null);
   // Поиск по переписке (Ctrl+F)
   const [findOpen, setFindOpen] = useState(false);
+  // Поиск по всем сессиям → открыть сессию и поиск по ней: запрос ждёт загрузки сессии
+  const [findReq, setFindReq] = useState<{ sid: string; query: string; uuid?: string; n: number } | null>(null);
+  // С чем открыть поле Ctrl+F (из поиска по всем сессиям); n — чтобы поле открылось заново
+  const [findInit, setFindInit] = useState<{ query: string; uuid?: string; n: number } | null>(null);
+  // Поле закрылось (Esc, другая сессия) — следующий Ctrl+F откроет его пустым
+  useEffect(() => {
+    if (!findOpen) setFindInit(null);
+  }, [findOpen]);
   // Боковой чат: ветка текущей сессии справа (id ветки, родитель, заголовок, выделенный текст)
   const [sideChat, setSideChat] = useState<{ id: string; parent: string; title: string; quote: string } | null>(null);
   // Кнопки у выделенного текста в ленте: «Цитировать» и «Спросить в боковом чате»
@@ -242,6 +250,8 @@ export function App() {
   const [pending, setPending] = useState<Record<string, Pending[]>>({});
   const [update, setUpdate] = useState<{ restart: boolean; ui: boolean } | null>(null);
   const [toast, setToast] = useState('');
+  // Сессия, которую сейчас забираем из другого места (кнопка ждёт)
+  const [taking, setTaking] = useState<string | null>(null);
   const [dialog, setDialog] = useState<DialogState>(null);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [newCwd, setNewCwd] = useState('');
@@ -564,6 +574,39 @@ export function App() {
     window.api.setActive(id);
     clearUnseen(id);
     setSeenAt((prev) => ({ ...prev, [id]: Date.now() }));
+  }
+
+  /**
+   * «Забрать сюда»: закрыть процессы Claude, которые держат сессию в другом месте (десктоп,
+   * терминал, фоновая claude --bg), — чтобы писать здесь и переписка не разошлась на две ветки.
+   * Если там как раз шёл ответ, он оборвётся. Возвращает, получилось ли.
+   */
+  async function takeOver(sid: string): Promise<boolean> {
+    setTaking(sid);
+    const r = await window.api.takeOver(sid);
+    setTaking(null);
+    reloadHolders();
+    if (!r || 'error' in r) {
+      setToast(t('Не удалось забрать сессию: {error}', { error: r?.error ?? '' }));
+      window.setTimeout(() => setToast(''), 5000);
+      return false;
+    }
+    if (r.left.length) {
+      setToast(t('Не удалось закрыть: {where}', { where: [...new Set(r.left.map((h) => t(h.where)))].join(', ') }));
+      window.setTimeout(() => setToast(''), 5000);
+      return false;
+    }
+    if (r.closed.length) {
+      setToast(t('Закрыто: {where}. Сессия теперь только здесь', { where: [...new Set(r.closed.map((h) => t(h.where)))].join(', ') }));
+      window.setTimeout(() => setToast(''), 4000);
+    }
+    return true;
+  }
+
+  /** Из поиска по всем сессиям: открыть сессию и поиск по её переписке с тем же запросом. */
+  function openFound(id: string, query: string, uuid?: string) {
+    setFindReq({ sid: id, query, uuid, n: Date.now() });
+    if (id !== activeId) selectSession(id);
   }
 
   // Подгрузка истории при открытии (и перечитывание, если сессию продолжили в терминале)
@@ -1230,6 +1273,21 @@ export function App() {
   // В длинных сессиях (тысячи записей) рисуем хвост, ранние — по кнопке
   const [shownCount, setShownCount] = useState(300);
   useEffect(() => setShownCount(300), [activeId]);
+
+  // Переход из поиска по всем сессиям (боковая панель): сессия открыта и загружена — показать
+  // ранние записи, если нужное сообщение среди них, и открыть поиск по переписке с тем же запросом,
+  // встав на совпадение в этом сообщении
+  useEffect(() => {
+    if (!findReq || findReq.sid !== activeId || !view?.loaded) return;
+    if (findReq.uuid) {
+      const idx = items.findIndex((it) => (it.kind === 'user' || it.kind === 'text') && it.uuid === findReq.uuid);
+      if (idx >= 0 && idx < items.length - shownCount) setShownCount(items.length - idx + 20);
+    }
+    setFindInit({ query: findReq.query, uuid: findReq.uuid, n: findReq.n });
+    setFindOpen(true);
+    setFindReq(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [findReq, activeId, view?.loaded, items]);
   // Сколько ранних записей спрятано. Пока ты не внизу, окно не сдвигается: новые записи снизу
   // не выталкивают верхние — иначе всё содержимое уезжало вверх на высоту выпавшей записи
   // и казалось, что ленту «переносит» на каждой строке ответа
@@ -1532,6 +1590,8 @@ export function App() {
 
   // Автопродолжение этой сессии после сброса лимита
   const autoPending = config.autoContinue?.pending ?? {};
+  // Сессии, куда приходят задачи по расписанию (режим «в той же сессии»): у них синие часы
+  const scheduledSessions = new Set((config.tasks ?? []).filter((x) => x.enabled && x.sessionMode === 'same' && x.sessionId).map((x) => x.sessionId!));
   const activeAuto = activeId ? autoPending[activeId] : undefined;
   const activePending = activeId ? pending[activeId] ?? [] : [];
 
@@ -1665,6 +1725,9 @@ export function App() {
             <button className="btn small ghost" onClick={reloadHolders}>
               {t('Проверить')}
             </button>
+            <button className="btn small primary" disabled={taking === activeId} onClick={() => activeId && takeOver(activeId)}>
+              {taking === activeId ? t('Забираю…') : t('Забрать сюда')}
+            </button>
           </span>
         </div>
       ) : null}
@@ -1684,6 +1747,9 @@ export function App() {
           queued={queuedIds}
           limitHit={limitHit}
           autoPending={new Set(Object.keys(autoPending))}
+          scheduled={scheduledSessions}
+          onOpenFound={openFound}
+          headerButtons={config.features?.headerButtons ?? []}
           holders={holders}
           net={net}
           accounts={accounts}
@@ -1762,6 +1828,21 @@ export function App() {
               </button>
             </span>
           )}
+          {/* Сессию держит другая программа — забрать её сюда (закрыть там) */}
+          {active && !activeLive?.alive && heldBy?.length ? (
+            <span className="head-live no-drag">
+              <button
+                className="link-btn"
+                disabled={taking === active.id}
+                title={t('Закрыть сессию в: {where} — и писать здесь без второй ветки. Если там идёт ответ, он оборвётся', {
+                  where: [...new Set(heldBy.map((h) => t(h.where)))].join(', '),
+                })}
+                onClick={() => takeOver(active.id)}
+              >
+                {taking === active.id ? t('Забираю…') : t('Забрать сюда')}
+              </button>
+            </span>
+          ) : null}
           {activeId && (config.chapters?.[activeId]?.length ?? 0) > 0 && (
             <Dropdown
               className="chapters no-drag"
@@ -1837,7 +1918,13 @@ export function App() {
             hiddenCount={hiddenCount}
             onShowAll={() => setShownCount(items.length)}
             onJump={() => setStick(false)}
-            onClose={() => setFindOpen(false)}
+            onClose={() => {
+              setFindOpen(false);
+              setFindInit(null);
+            }}
+            key={findInit?.n ?? 0}
+            initialQuery={findInit?.query}
+            focusUuid={findInit?.uuid}
           />
         )}
         {activeId ? (
@@ -2124,6 +2211,12 @@ export function App() {
             const d = dialog;
             setDialog(null);
             send({ payload: d.payload, local: d.local, draft: d.draft });
+          }}
+          onTakeOver={async () => {
+            const d = dialog;
+            setDialog(null);
+            if (d.payload.sessionId && (await takeOver(d.payload.sessionId))) send({ payload: d.payload, local: d.local, draft: d.draft });
+            else cancelBusy(d);
           }}
         />
       )}
