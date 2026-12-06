@@ -182,7 +182,9 @@ export function buildItems(messages: RawMsg[]): Item[] {
 
     if (m.type === 'result') {
       if (m.is_error || (m.subtype && m.subtype !== 'success')) {
-        const text = String(m.result || (Array.isArray(m.errors) ? m.errors.join('\n') : '') || t('Ход завершился с ошибкой')).trim();
+        let text = String(m.result || (Array.isArray(m.errors) ? m.errors.join('\n') : '') || t('Ход завершился с ошибкой')).trim();
+        // Прерванный ход CLI описывает служебной строкой «[ede_diagnostic] result_type=…» — по-человечески
+        if (/^\[ede_diagnostic\]/.test(text)) text = t('Ответ остановлен');
         const prev = items[items.length - 1];
         if (!(prev && (prev.kind === 'notice' || prev.kind === 'text') && prev.text.trim() === text)) items.push({ kind: 'notice', key, text, tone: 'error' });
       }

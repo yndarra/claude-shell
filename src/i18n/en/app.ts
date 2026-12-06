@@ -198,6 +198,10 @@ const en: Record<string, string> = {
   'Выделить всё': 'Select all',
   'Копировать картинку': 'Copy image',
   'Открыть ссылку': 'Open link',
+  'Нет сообщений, к которым можно отмотать.': 'No messages to rewind to.',
+  'Сообщение ещё не записано в сессию — попробуй, когда Claude начнёт отвечать': "The message isn't in the session yet — try again once Claude starts replying",
+  'Остановлено до ответа: Claude не получил это сообщение. Отправь его снова или нажми «Изменить».': "Stopped before a reply: Claude didn't get this message. Send it again or click Edit.",
+  'Ответ остановлен': 'Response stopped',
 };
 
 export default en;

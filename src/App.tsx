@@ -121,18 +121,26 @@ const userTextOf = (m: RawMsg) => {
  */
 function keepUnwritten(disk: RawMsg[], current: RawMsg[]): RawMsg[] {
   const onDisk = new Set(disk.map((m) => m.uuid).filter(Boolean));
-  const recentTexts = disk
+  const diskTexts = disk
     .filter((m) => m.type === 'user')
-    .slice(-5)
     .map(userTextOf)
     .filter(Boolean);
-  // «Уже записана» — если среди последних реплик файла есть с тем же текстом (или содержащая его:
-  // к отправленному могли добавиться вывод «!»-команд или склеенная очередь)
+  const isLocal = (m: RawMsg) => m.type === 'user' && typeof m.uuid === 'string' && m.uuid.startsWith('local-');
+  // «Уже записана» — если в файле есть реплика с тем же текстом (или содержащая его: к отправленному
+  // могли добавиться вывод «!»-команд или склеенная очередь)
   const written = (m: RawMsg) => {
     const s = userTextOf(m);
-    return !s || recentTexts.some((d) => d.includes(s) || s.includes(d));
+    return !s || diskTexts.some((d) => d.includes(s) || s.includes(d));
   };
-  const first = current.findIndex((m) => m.type === 'user' && typeof m.uuid === 'string' && m.uuid.startsWith('local-') && !written(m));
+  // Последнее место в ленте, которое уже есть в файле (по uuid или записанная реплика). Не записанной
+  // может быть только реплика ПОСЛЕ него. Раньше сравнивали лишь с пятью последними репликами файла —
+  // и в длинной живой сессии все старые «local-…» казались не записанными: после перечитывания
+  // (например, при переименовании) в конец ленты дописывались все твои сообщения без ответов.
+  let known = -1;
+  current.forEach((m, i) => {
+    if ((m.uuid && onDisk.has(m.uuid)) || (isLocal(m) && written(m))) known = i;
+  });
+  const first = current.findIndex((m, i) => i > known && isLocal(m) && !written(m));
   if (first < 0) return disk;
   return [...disk, ...current.slice(first).filter((m) => !(m.uuid && onDisk.has(m.uuid)))];
 }
@@ -188,13 +196,32 @@ function saveDrafts(drafts: Record<string, Draft>) {
  * выбираешь сообщение и что вернуть: переписку и файлы, только переписку или только файлы.
  */
 function RewindPicker({ items, onPick, onClose }: { items: Item[]; onPick: (it: Extract<Item, { kind: 'user' }>, mode: 'conversation' | 'files' | 'both') => void; onClose: () => void }) {
-  const list = items.filter((x): x is Extract<Item, { kind: 'user' }> => x.kind === 'user' && !!x.uuid && !x.uuid.startsWith('local-')).reverse();
+  // Все твои реплики, свежие сверху (и только что отправленные: их uuid найдётся при выборе)
+  const list = items.filter((x): x is Extract<Item, { kind: 'user' }> => x.kind === 'user' && !!x.uuid).reverse();
   const [sel, setSel] = useState(0);
   const cur = list[sel];
+  const listRef = useRef<HTMLDivElement>(null);
+  // Стрелки — выбор, Enter — отмотать переписку и файлы (как Esc Esc в терминале)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        setSel((k) => Math.max(0, Math.min(list.length - 1, k + (e.key === 'ArrowDown' ? 1 : -1))));
+      } else if (e.key === 'Enter' && list[sel]) {
+        e.preventDefault();
+        onPick(list[sel], 'both');
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [list, sel, onPick]);
+  useEffect(() => {
+    listRef.current?.querySelector('.rewind-item.on')?.scrollIntoView({ block: 'nearest' });
+  }, [sel]);
   return (
     <Modal title={t('Отмотать к…')} onClose={onClose} width={620}>
-      {!list.length && <p className="modal-text muted">{t('Нет сообщений, к которым можно отмотать (новые появятся после перезагрузки сессии).')}</p>}
-      <div className="rewind-list">
+      {!list.length && <p className="modal-text muted">{t('Нет сообщений, к которым можно отмотать.')}</p>}
+      <div className="rewind-list" ref={listRef}>
         {list.map((it, k) => (
           <button key={it.uuid} className={`rewind-item ${k === sel ? 'on' : ''}`} onClick={() => setSel(k)} onDoubleClick={() => onPick(it, 'both')}>
             <span className="rewind-text">{it.text || t('Картинка')}</span>
@@ -264,6 +291,8 @@ export function App() {
   const [panel, setPanel] = useState<'files' | 'terminal' | 'side' | null>(null);
   // Поиск по переписке (Ctrl+F)
   const [findOpen, setFindOpen] = useState(false);
+  // Отмена хода до начала ответа: Esc (реплика вернулась в поле) или «стоп» (пометка под репликой)
+  const cancelMode = useRef<Record<string, 'esc' | 'stop'>>({});
   // Поиск по всем сессиям → открыть сессию и поиск по ней: запрос ждёт загрузки сессии
   const [findReq, setFindReq] = useState<{ sid: string; query: string; uuid?: string; n: number } | null>(null);
   // С чем открыть поле Ctrl+F (из поиска по всем сессиям); n — чтобы поле открылось заново
@@ -533,6 +562,14 @@ export function App() {
       return;
     }
     if (msg.type === 'result') {
+      // Ход отменён до начала ответа (Esc / «стоп»): служебную ошибку CLI не показываем
+      const cancelled = cancelMode.current[id];
+      if (cancelled) {
+        delete cancelMode.current[id];
+        const note: RawMsg = { type: 'local-notice', text: t('Остановлено до ответа: Claude не получил это сообщение. Отправь его снова или нажми «Изменить».'), tone: 'info' };
+        updateView(id, (v) => ({ ...v, messages: cancelled === 'stop' ? [...v.messages, note] : v.messages, streaming: '', thinking: false, status: '' }));
+        return;
+      }
       updateView(id, (v) => ({ ...v, messages: [...v.messages, msg], streaming: '', thinking: false, status: '' }));
       // Значки в боковой панели: лимит кончился / ошибка / всё хорошо
       const failed = msg.is_error || (msg.subtype && msg.subtype !== 'success');
@@ -641,6 +678,53 @@ export function App() {
     return true;
   }
 
+  /**
+   * Настоящий uuid реплики. Только что отправленную окно знает как «local-…» — ищем её запись
+   * в файле по тексту (CLI пишет реплику сразу, как начинает ход). Не нашлась — подсказка.
+   */
+  async function realUuid(uuid: string, parentUuid: string | null, text: string): Promise<{ uuid: string; parentUuid: string | null } | null> {
+    if (!uuid.startsWith('local-')) return { uuid, parentUuid };
+    const r = activeId ? await window.api.resolveUser(activeId, text) : null;
+    if (r && !('error' in r)) return r;
+    setToast(t('Сообщение ещё не записано в сессию — попробуй, когда Claude начнёт отвечать'));
+    window.setTimeout(() => setToast(''), 4000);
+    return null;
+  }
+
+  /**
+   * Прервать ответ (Esc или кнопка «стоп»). Если Claude ещё не начал отвечать, Claude Code
+   * выбрасывает только что отправленную реплику целиком (в файле остаётся «[Request interrupted
+   * by user]»), — и следующий ход её уже не видит. Поэтому:
+   *   • Esc — как в десктопе: реплика возвращается в поле ввода, её можно поправить и отправить;
+   *   • «стоп» — реплика остаётся в ленте, а под ней понятная пометка, что Claude её не получил
+   *     (вместо служебного «[ede_diagnostic] result_type=user …»).
+   */
+  function cancelTurn(sid: string, via: 'esc' | 'stop') {
+    const v = views[sid];
+    const msgs = v?.messages ?? [];
+    let last = -1;
+    msgs.forEach((m, i) => {
+      if (m.type === 'user' && typeof m.uuid === 'string' && m.uuid.startsWith('local-')) last = i;
+    });
+    // «Ещё не начал»: после твоей последней реплики нет ни одного ответа и ничего не печатается
+    const early = last >= 0 && !msgs.slice(last + 1).some((m) => m.type === 'assistant' && !m.error) && !v?.streaming;
+    window.api.interrupt(sid);
+    if (!early) return;
+    cancelMode.current[sid] = via;
+    if (via === 'esc') {
+      const bubble = msgs[last];
+      const c = bubble.message?.content;
+      const text = typeof c === 'string' ? c : Array.isArray(c) ? c.filter((b: any) => b?.type === 'text').map((b: any) => b.text).join('\n') : '';
+      const images = Array.isArray(c)
+        ? c
+            .filter((b: any) => b?.type === 'image' && b.source?.data)
+            .map((b: any) => ({ mediaType: b.source.media_type || 'image/png', data: b.source.data, url: `data:${b.source.media_type || 'image/png'};base64,${b.source.data}` }))
+        : [];
+      updateView(sid, (x) => ({ ...x, messages: x.messages.filter((m) => m !== bubble), turnStartedAt: 0 }));
+      setDrafts((prev) => ({ ...prev, [sid]: { text, images } }));
+    }
+  }
+
   /** Из поиска по всем сессиям: открыть сессию и поиск по её переписке с тем же запросом. */
   function openFound(id: string, query: string, uuid?: string) {
     setFindReq({ sid: id, query, uuid, n: Date.now() });
@@ -672,6 +756,34 @@ export function App() {
   const newSession = useCallback(() => {
     setActiveId(null);
     window.api.setActive(null);
+  }, []);
+
+  // Esc — где бы ни был фокус (как в десктопе): идёт ответ — прервать его (до начала ответа —
+  // вернуть реплику в поле); ответа нет — Esc Esc за 0,6 с открывает «Отмотать к…».
+  // Открытое окно, меню, просмотрщик картинок, поиск Ctrl+F закрываются своим Esc — ход не трогаем
+  const escRef = useRef<() => void>(() => {});
+  const lastEsc = useRef(0);
+  escRef.current = () => {
+    const sid = activeId;
+    if (!sid) return;
+    if (live[sid]?.running || views[sid]?.turnStartedAt) {
+      cancelTurn(sid, 'esc');
+      return;
+    }
+    const now = Date.now();
+    if (now - lastEsc.current < 600) {
+      lastEsc.current = 0;
+      setDialog({ kind: 'rewind' });
+    } else lastEsc.current = now;
+  };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || e.repeat) return;
+      if (document.querySelector('.overlay, .menu, .lightbox, .find-bar input:focus, .cmd-menu')) return;
+      escRef.current();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
   }, []);
 
   // Горячие клавиши окна: Ctrl+N — новая сессия, Ctrl+B — панель, Ctrl+F — поиск по переписке
@@ -822,6 +934,7 @@ export function App() {
     // Написал сам — автопродолжение этой сессии больше не нужно, отметка «прервался» — тоже
     if (config.autoContinue?.pending?.[payload.sessionId]) window.api.setAutoContinue(payload.sessionId, false);
     clearInterrupted(payload.sessionId);
+    delete cancelMode.current[payload.sessionId]; // новая отправка — прошлая отмена уже не про неё
     const r = await window.api.send(payload);
     if ('queued' in r) {
       // Связи нет — сообщение ждёт в очереди главного процесса и уйдёт само
@@ -1216,6 +1329,7 @@ export function App() {
     };
     updateView(sid, (v) => ({ ...v, messages: [...v.messages, { type: 'user', uuid: localId, ts: Date.now(), message: { role: 'user', content } }], turnStartedAt: v.turnStartedAt || Date.now() }));
     clearInterrupted(sid);
+    delete cancelMode.current[sid];
     const r = await window.api.send(payload);
     if ('queued' in r) queuedPayloads.current.set(localId, { payload, draft: merged });
     else if ('busy' in r) setDialog({ kind: 'busy', holders: r.busy, payload, local: localId, draft: merged });
@@ -1588,7 +1702,7 @@ export function App() {
       draft={draft}
       setDraft={setDraft}
       onSend={() => send()}
-      onStop={() => activeId && window.api.interrupt(activeId)}
+      onStop={() => activeId && cancelTurn(activeId, 'stop')}
       running={running}
       placeholder={activeId ? t('Ответить Claude…') : t('Опиши задачу…')}
       autoFocusKey={draftKey}
@@ -1611,7 +1725,6 @@ export function App() {
       home={home}
       recentCwds={config.recentCwds.length ? config.recentCwds : [config.lastCwd]}
       onOpenFolder={(cwd) => cwd && window.api.openPath('', cwd)}
-      onEscEsc={activeId ? () => setDialog({ kind: 'rewind' }) : undefined}
       commands={[...APP_COMMANDS, ...(config.commands ?? []).filter((c) => !APP_COMMANDS.some((a) => a.name === c.name))]}
       {...(activeId
         ? {}
@@ -1998,10 +2111,19 @@ export function App() {
                   running={running}
                   sessionId={activeId}
                   actions={{
-                    onFork: forkFrom,
+                    onFork: async (uuid, text) => {
+                      const r = await realUuid(uuid, null, text ?? '');
+                      if (r) forkFrom(r.uuid);
+                    },
                     onPin: togglePin,
-                    onRewind: doRewind,
-                    onEdit: (uuid, parent, text) => doRewind(uuid, parent, 'conversation', text),
+                    onRewind: async (uuid, parent, mode, text) => {
+                      const r = await realUuid(uuid, parent, text);
+                      if (r) doRewind(r.uuid, r.parentUuid, mode, text);
+                    },
+                    onEdit: async (uuid, parent, text) => {
+                      const r = await realUuid(uuid, parent, text);
+                      if (r) doRewind(r.uuid, r.parentUuid, 'conversation', text);
+                    },
                     pinned: new Set((config.chapters?.[activeId] ?? []).map((c) => c.uuid)),
                   }}
                 />
@@ -2210,9 +2332,10 @@ export function App() {
         <RewindPicker
           items={items}
           onClose={() => setDialog(null)}
-          onPick={(it, mode) => {
+          onPick={async (it, mode) => {
             setDialog(null);
-            doRewind(it.uuid!, it.parentUuid ?? null, mode, it.text);
+            const r = await realUuid(it.uuid!, it.parentUuid ?? null, it.text);
+            if (r) doRewind(r.uuid, r.parentUuid, mode, it.text);
           }}
         />
       )}

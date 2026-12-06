@@ -282,6 +282,8 @@ export function Sidebar(props: SidebarProps) {
     if (props.autoPending.has(s.id)) return 'auto';
     const unseen = props.unseen[s.id];
     if (unseen) return unseen;
+    // Последний ход оборвался лимитом/ошибкой — значок держится, пока сессию не продолжат
+    if (s.lastErr) return s.lastErr.kind;
     // Синие часы — только у сессий с задачей по расписанию
     if (props.scheduled.has(s.id)) return 'scheduled';
     // Черновик — самый слабый значок: уступает остальным и не гаснет от клика

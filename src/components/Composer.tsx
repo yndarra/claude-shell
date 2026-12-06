@@ -162,9 +162,7 @@ export function Composer(props: {
   /** Команды для подсказки при вводе «/» */
   commands: SlashCommand[];
   /** Двойной Esc (как в терминале) — выбрать сообщение, к которому отмотать */
-  onEscEsc?: () => void;
 }) {
-  const lastEsc = useRef(0);
   const { draft, setDraft } = props;
   const taRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -289,17 +287,8 @@ export function Composer(props: {
               if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault();
                 if (canSend) props.onSend();
-              } else if (e.key === 'Escape' && props.running) {
-                e.preventDefault();
-                props.onStop();
-              } else if (e.key === 'Escape' && props.onEscEsc) {
-                // Esc Esc за 0.6 с — окно «Отмотать к…», как в терминальном Claude Code
-                const now = Date.now();
-                if (now - lastEsc.current < 600) {
-                  e.preventDefault();
-                  lastEsc.current = 0;
-                  props.onEscEsc();
-                } else lastEsc.current = now;
+              // Esc (прервать ответ) и Esc Esc («Отмотать к…») — общий обработчик окна в App:
+              // работают, где бы ни был фокус, а не только в поле ввода
               } else if (e.key === 'Tab' && e.shiftKey) {
                 e.preventDefault();
                 cycleMode();

@@ -14,6 +14,8 @@ export type SessionInfo = {
   forkOf?: string;
   /** Значок из десктопного Claude: ход там кончился лимитом/ошибкой, ждёт тебя или готов, а сессию ещё не открывали */
   desk?: { kind: UnseenKind; at: number };
+  /** Последний ход оборвался лимитом или ошибкой — пока сессию не продолжат */
+  lastErr?: { kind: 'limit' | 'error'; at: number };
 };
 
 /** Сообщение из истории или из живого потока CLI (форма как у Agent SDK). */
@@ -274,6 +276,8 @@ export type Api = {
   takeOver(id: string): Promise<{ closed: Holder[]; left: Holder[] } | { error: string }>;
   /** Поиск по тексту всех сессий */
   searchText(query: string): Promise<SearchResult | { error: string }>;
+  /** Настоящий uuid реплики по её тексту (для только что отправленной «local-…») */
+  resolveUser(id: string, text: string): Promise<{ uuid: string; parentUuid: string | null } | null | { error: string }>;
   /** Нажата кнопка модуля в шапке */
   extraAction(id: string): Promise<boolean | { error: string }>;
   /** Пункт меню правого клика: правка в поле, копирование ссылки/картинки, открыть ссылку */

@@ -20,6 +20,7 @@ contextBridge.exposeInMainWorld('api', {
   holders: () => invoke('cs:holders'),
   takeOver: (id) => invoke('cs:take-over', id),
   searchText: (query) => invoke('cs:search-text', query),
+  resolveUser: (id, text) => invoke('cs:resolve-user', id, text),
   extraAction: (id) => invoke('cs:extra-action', id),
   editAction: (action, arg, x, y) => invoke('cs:edit-action', action, arg, x, y),
   importDesktop: () => invoke('cs:import-desktop'),

@@ -303,6 +303,51 @@ async function deepSnippet(fh, offset, jsRe) {
 }
 
 /**
+ * Найти в файле сессии запись твоей реплики по её тексту → { uuid, parentUuid } (или null).
+ *
+ * Зачем: только что отправленное из окна сообщение окно знает лишь под временным id («local-…»),
+ * а действиям «Изменить», «Отмотать», «Ответвить» нужен настоящий uuid записи. Ищем ripgrep'ом
+ * начало текста (в JSON-виде) — файл может быть в гигабайт — и проверяем найденные строки с конца.
+ * @param {{ rgExe: string, file: string, text: string }} p
+ */
+export async function findUserRecord({ rgExe, file, text }) {
+  const norm = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
+  const want = norm(text);
+  // Первая строка текста, до 80 знаков: в файле перевод строки — «\n», искать по куску без него
+  const needle = jsonInner(String(text).trim().split('\n')[0].slice(0, 80));
+  if (!needle) return null;
+  const offsets = await new Promise((resolve) => {
+    const p = spawn(rgExe, ['--no-config', '-F', '-n', '-b', '-M', '1', '--no-messages', '--', needle, file], { argv0: 'rg', windowsHide: true });
+    let out = '';
+    p.stdout.setEncoding('utf8');
+    p.stdout.on('data', (d) => (out += d));
+    p.on('error', () => resolve([]));
+    p.on('close', () => resolve([...out.matchAll(/^\d+:(\d+):/gm)].map((m) => Number(m[1]))));
+  });
+  if (!offsets.length) return null;
+  const fh = await fs.promises.open(file, 'r');
+  try {
+    for (const off of offsets.reverse()) {
+      const raw = await readLine(fh, off, MAX_DIALOG_LINE);
+      if (!raw) continue;
+      let rec;
+      try {
+        rec = JSON.parse(raw);
+      } catch {
+        continue;
+      }
+      if (rec?.type !== 'user' || !rec.uuid) continue;
+      const c = rec.message?.content;
+      const got = norm(typeof c === 'string' ? c : Array.isArray(c) ? c.filter((b) => b?.type === 'text').map((b) => b.text).join('\n') : '');
+      if (got && (got.includes(want) || want.includes(got))) return { uuid: String(rec.uuid), parentUuid: rec.parentUuid ?? null };
+    }
+  } finally {
+    await fh.close().catch(() => {});
+  }
+  return null;
+}
+
+/**
  * Поиск по тексту всех сессий.
  * @param {{ query: string, rgExe: string, projectsDir: string, token: { killed: boolean, kill?: () => void } }} p
  * @returns {Promise<{ hits: SearchHit[], ms: number, cancelled?: boolean }>}

@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { APP_DIR, HOME, INSTALLED_EXE, APP_USER_MODEL_ID, CLI_EXE, buildChildEnv } from './env.mjs';
-import { searchSessionsText } from './search.mjs';
+import { searchSessionsText, findUserRecord } from './search.mjs';
 import { query } from '@anthropic-ai/claude-agent-sdk';
 import {
   loadConfig,
@@ -359,6 +359,12 @@ handle('cs:list', async () => {
     const d = desk[s.id];
     const file = files.get(s.id);
     const turn = file ? lastTurnState(file) : null;
+    // Время для сортировки и «изменена…» — последней настоящей реплики, а не файла: переименование,
+    // служебные записи CLI (стоимость, режим) файл трогают, но сессию не меняют
+    if (turn?.lastAt) out.lastModified = turn.lastAt;
+    // Последний ход оборвался лимитом или ошибкой — отметка держится, пока сессию не продолжат
+    // (даже если её уже открывали), но не для давно брошенных: за 14 дней
+    if (turn?.errKind && turn.errAt > Date.now() - 14 * 86_400_000) out.lastErr = { kind: turn.errKind, at: turn.errAt };
     if (turn?.errKind && turn.errAt > weekAgo && turn.errAt > (d?.focusedAt ?? 0)) {
       // Последний ход оборвался лимитом/ошибкой (где угодно), а в десктопе с тех пор не открывали
       out.desk = { kind: turn.errKind, at: turn.errAt };
@@ -530,6 +536,13 @@ handle('cs:take-over', async (id) => {
 // тот возвращает { cancelled: true }, и окно его ответ не показывает.
 /** @type {{ killed: boolean, kill?: () => void } | null} */
 let searchToken = null;
+// Настоящий uuid только что отправленной реплики (окно знает её как «local-…») — по тексту в файле
+handle('cs:resolve-user', async (sessionId, text) => {
+  const file = sessionFiles().get(String(sessionId));
+  if (!file) return null;
+  return findUserRecord({ rgExe: CLI_EXE, file, text: String(text ?? '') });
+});
+
 handle('cs:search-text', async (q) => {
   if (searchToken) {
     searchToken.killed = true;

@@ -226,11 +226,6 @@ function ToolGroup({ tools, cwd, running, sessionId }: { tools: ToolItem[]; cwd:
             {stats.del > 0 && <span className="del">−{stats.del}</span>}
           </span>
         )}
-        {failed > 0 && (
-          <span className="tool-failed" title={t('Есть ошибки')}>
-            <IconX size={13} />
-          </span>
-        )}
         <Thumbs images={images} />
         <IconChevronRight size={14} className="tool-caret" />
       </button>
@@ -265,7 +260,7 @@ function BashBlock({ item }: { item: Extract<Item, { kind: 'bash' }> }) {
 
 /** Действия под сообщениями (только в основной ленте, не во вложенной работе агента). */
 export type MessageActionsApi = {
-  onFork: (uuid: string) => void;
+  onFork: (uuid: string, text?: string) => void;
   onPin: (uuid: string, text: string) => void;
   /** Отмотать к моменту перед этим сообщением: переписку, файлы или всё */
   onRewind: (uuid: string, parentUuid: string | null, mode: 'conversation' | 'files' | 'both', text: string) => void;
@@ -282,7 +277,9 @@ function UserActions({ text, uuid, parentUuid, ts, api }: { text: string; uuid?:
   const [copied, setCopied] = useState(false);
   const [menu, setMenu] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
-  const real = !!uuid && !uuid.startsWith('local-') && !uuid.startsWith('auto-') && !uuid.startsWith('task-');
+  // Только что отправленная («local-…») — тоже со всеми действиями: настоящий uuid окно найдёт
+  // в файле по тексту при нажатии. Без действий — только служебные (автопродолжение, задачи)
+  const real = !!uuid && !uuid.startsWith('auto-') && !uuid.startsWith('task-');
   useEffect(() => {
     if (!menu) return;
     const close = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setMenu(false);
@@ -301,7 +298,7 @@ function UserActions({ text, uuid, parentUuid, ts, api }: { text: string; uuid?:
         </span>
       ) : null}
       {real && (
-        <button className="icon-btn small" title={t('Ответвить отсюда (новая сессия с перепиской до этого сообщения)')} onClick={() => api.onFork(uuid!)}>
+        <button className="icon-btn small" title={t('Ответвить отсюда (новая сессия с перепиской до этого сообщения)')} onClick={() => api.onFork(uuid!, text)}>
           <IconBranch size={14} />
         </button>
       )}
@@ -398,7 +395,7 @@ function MessageActions({ text, uuid, ts, api }: { text: string; uuid?: string; 
         {copied ? <IconCheck size={14} /> : <IconCopy size={14} />}
       </button>
       {real && (
-        <button className="icon-btn small" title={t('Ответвить отсюда (новая сессия с перепиской до этого места)')} onClick={() => api.onFork(uuid!)}>
+        <button className="icon-btn small" title={t('Ответвить отсюда (новая сессия с перепиской до этого места)')} onClick={() => api.onFork(uuid!, text)}>
           <IconBranch size={14} />
         </button>
       )}
@@ -598,11 +595,6 @@ const ToolRow = memo(function ToolRow({ item, cwd, running, sessionId }: { item:
           <span className="tool-stats">
             {stats.add > 0 && <span className="add">+{stats.add}</span>}
             {stats.del > 0 && <span className="del">−{stats.del}</span>}
-          </span>
-        )}
-        {failed && (
-          <span className="tool-failed" title={t('Ошибка')}>
-            <IconX size={13} />
           </span>
         )}
         <Thumbs images={images} />
