@@ -56,7 +56,7 @@ contextBridge.exposeInMainWorld('api', {
   setMode: (id, mode) => invoke('cs:set-mode', id, mode),
   setModel: (id, model) => invoke('cs:set-model', id, model),
   setEffort: (id, effort) => invoke('cs:set-effort', id, effort),
-  setActive: (id) => invoke('cs:set-active', id),
+  setActive: (id, adopt) => invoke('cs:set-active', id, adopt),
   answerPermission: (reply) => invoke('cs:permission-reply', reply),
 
   // Автопродолжение после сброса лимита, задачи по расписанию

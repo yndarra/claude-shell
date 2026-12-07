@@ -66,7 +66,10 @@ export function SideChat(props: {
     if (el && stick.current) el.scrollTop = el.scrollHeight;
   }, [items, props.streaming, props.running]);
 
+  // Как в основном поле: первую секунду после отправки «Стоп» (он встаёт под курсор) не срабатывает
+  const sentAt = useRef(0);
   const send = () => {
+    sentAt.current = Date.now();
     const t = text.trim();
     if (!t) return;
     props.onSend(t);
@@ -136,7 +139,7 @@ export function SideChat(props: {
             }}
           />
           {props.running && !text.trim() ? (
-            <button className="send-btn stop" title={t('Остановить (Esc)')} onClick={props.onStop}>
+            <button className="send-btn stop" title={t('Остановить (Esc)')} onClick={() => Date.now() - sentAt.current >= 1000 && props.onStop()}>
               <IconStop size={14} />
             </button>
           ) : (

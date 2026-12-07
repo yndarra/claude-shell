@@ -3563,3 +3563,17 @@ button.accounts-box .account-line {
 .new-session > span:not(.st) {
   flex: 1;
 }
+
+/* Реплика, которую Claude Code выбросил при раннем прерывании: пузырь бледнее, под ним пометка */
+.user-msg:has(.user-dropped) {
+  flex-direction: column;
+  align-items: flex-end;
+}
+.user-msg:has(.user-dropped) .user-bubble {
+  opacity: 0.6;
+}
+.user-dropped {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--text-3);
+}

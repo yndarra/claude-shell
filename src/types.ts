@@ -20,6 +20,8 @@ export type SessionInfo = {
 
 /** Сообщение из истории или из живого потока CLI (форма как у Agent SDK). */
 export type RawMsg = {
+  /** Реплика выброшена прерыванием до начала ответа (восстановлена из записи очереди) */
+  dropped?: boolean;
   type: string;
   subtype?: string;
   uuid?: string;
@@ -322,7 +324,8 @@ export type Api = {
   setMode(id: string, mode: string): Promise<unknown>;
   setModel(id: string, model: string): Promise<unknown>;
   setEffort(id: string, effort: string): Promise<unknown>;
-  setActive(id: string | null): Promise<unknown>;
+  /** adopt: только что созданная сессия со страницы «Новая сессия» — забрать вкладку браузера той страницы */
+  setActive(id: string | null, adopt?: boolean): Promise<unknown>;
   answerPermission(reply: {
     requestId: string;
     behavior: 'allow' | 'deny';

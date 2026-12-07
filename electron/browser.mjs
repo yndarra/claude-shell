@@ -1,6 +1,7 @@
 // Встроенный браузер и артефакты.
 //
-// Браузер — панель справа в окне приложения (WebContentsView поверх интерфейса).
+// Браузер — панель справа в окне приложения (WebContentsView поверх интерфейса); у каждой
+// сессии своя вкладка.
 // Claude управляет им через свои инструменты (MCP-сервер внутри приложения):
 // открыть страницу, прочитать текст, снимок, клик, ввод, прокрутка, назад.
 // Пользователь видит то же самое и может сам входить на сайты: куки и входы
@@ -21,42 +22,107 @@ import { ARTIFACTS_DIR } from './env.mjs';
 const PARTITION = 'persist:claude-shell-browser';
 const LOAD_TIMEOUT_MS = 20_000;
 const MAX_TEXT = 40_000;
+// Вкладок браузера (по сессиям) одновременно — больше не держим: каждая — отдельный процесс страницы
+const MAX_TABS = 8;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/**
+ * Панель браузера справа. У каждой сессии — своя вкладка (свой WebContentsView): переключил
+ * сессию — панель показывает её вкладку, а Claude в каждой сессии управляет своей вкладкой.
+ * Профиль (куки, входы на сайты) у всех вкладок общий. Вкладок держим не больше MAX_TABS —
+ * давно не открывавшиеся закрываются (адрес при этом забывается).
+ */
 export class BrowserPane {
   /** @param {{ getWin: () => Electron.BrowserWindow | null, emit: (ev: any) => void, log: (s: string) => void }} hooks */
   constructor(hooks) {
     this.hooks = hooks;
-    /** @type {WebContentsView | null} */ this.view = null;
+    /** @type {Map<string, WebContentsView>} вкладка по ключу сессии ('none' — страница новой сессии) */
+    this.tabs = new Map();
+    /** @type {Map<string, number>} когда вкладку последний раз показывали */
+    this.usedAt = new Map();
+    /** @type {Map<string, BrowserTab>} */
+    this.tabApi = new Map();
+    this.activeKey = 'none';
     this.open = false; // панель показана в интерфейсе
     this.occluded = false; // поверх открыт диалог — прячем нативный вид
     this.bounds = { x: 0, y: 0, width: 0, height: 0 };
   }
 
-  /** Создать вид браузера (один на окно) при первом обращении. */
-  ensure() {
+  /** Вкладка открытой сейчас сессии (или null, если её ещё нет). */
+  get view() {
+    const v = this.tabs.get(this.activeKey);
+    return v && !v.webContents.isDestroyed() ? v : null;
+  }
+
+  /** Создать вкладку сессии при первом обращении. */
+  ensure(key = this.activeKey) {
     const win = this.hooks.getWin();
     if (!win) throw new Error('Окно приложения закрыто');
-    if (this.view && !this.view.webContents.isDestroyed()) return this.view;
+    const had = this.tabs.get(key);
+    if (had && !had.webContents.isDestroyed()) return had;
     const view = new WebContentsView({ webPreferences: { partition: PARTITION, sandbox: true, contextIsolation: true, nodeIntegration: false } });
     view.setBackgroundColor('#ffffff');
+    view.setVisible(false);
     win.contentView.addChildView(view);
     const wc = view.webContents;
-    const push = () => this.emitState();
+    // Интерфейсу интересна только вкладка открытой сессии
+    const push = () => key === this.activeKey && this.emitState();
     wc.on('did-navigate', push);
     wc.on('did-navigate-in-page', push);
     wc.on('page-title-updated', push);
     wc.on('did-start-loading', push);
     wc.on('did-stop-loading', push);
-    // Ссылки «в новом окне» открываем в этой же панели
+    // Ссылки «в новом окне» открываем в этой же вкладке
     wc.setWindowOpenHandler(({ url }) => {
       wc.loadURL(url);
       return { action: 'deny' };
     });
-    this.view = view;
+    this.tabs.set(key, view);
+    this.usedAt.set(key, Date.now());
     this.applyBounds();
+    this.trim();
     return view;
+  }
+
+  /** Вкладка конкретной сессии — для инструментов Claude этой сессии (mcp__browser__*). */
+  tab(key) {
+    const k = key || 'none';
+    let t = this.tabApi.get(k);
+    if (!t) this.tabApi.set(k, (t = new BrowserTab(this, k)));
+    return t;
+  }
+
+  /**
+   * Открыта другая сессия — показать её вкладку. adopt: это только что созданная сессия со
+   * страницы «Новая сессия» — забираем вкладку той страницы себе (что там открыли — остаётся).
+   */
+  setActiveKey(key, adopt = false) {
+    const k = key || 'none';
+    if (k === this.activeKey) return;
+    if (adopt && this.activeKey === 'none' && !this.tabs.has(k) && this.tabs.has('none')) {
+      this.tabs.set(k, /** @type {WebContentsView} */ (this.tabs.get('none')));
+      this.tabs.delete('none');
+    }
+    this.activeKey = k;
+    if (this.tabs.has(k)) this.usedAt.set(k, Date.now());
+    this.applyBounds();
+    this.emitState();
+  }
+
+  /** Лишние вкладки (сверх MAX_TABS) — закрыть самые давние, кроме открытой. */
+  trim() {
+    if (this.tabs.size <= MAX_TABS) return;
+    const old = [...this.tabs.keys()].filter((k) => k !== this.activeKey).sort((a, b) => (this.usedAt.get(a) ?? 0) - (this.usedAt.get(b) ?? 0));
+    for (const k of old.slice(0, this.tabs.size - MAX_TABS)) {
+      const v = this.tabs.get(k);
+      this.tabs.delete(k);
+      this.usedAt.delete(k);
+      try {
+        this.hooks.getWin()?.contentView.removeChildView(/** @type {WebContentsView} */ (v));
+        v?.webContents.close();
+      } catch {}
+    }
   }
 
   emitState() {
@@ -81,11 +147,15 @@ export class BrowserPane {
     this.applyBounds();
   }
 
+  /** Видна только вкладка открытой сессии — и только когда панель открыта и не закрыта диалогом. */
   applyBounds() {
-    if (!this.view) return;
     const show = this.open && !this.occluded && this.bounds.width > 0;
-    this.view.setVisible(show);
-    if (show) this.view.setBounds(this.bounds);
+    for (const [k, v] of this.tabs) {
+      if (v.webContents.isDestroyed()) continue;
+      const vis = show && k === this.activeKey;
+      v.setVisible(vis);
+      if (vis) v.setBounds(this.bounds);
+    }
   }
 
   setOpen(open) {
@@ -100,20 +170,38 @@ export class BrowserPane {
     this.applyBounds();
   }
 
+  // Команды из интерфейса (адресная строка и т. п.) — для вкладки открытой сессии
+  navigate(raw) {
+    return this.tab(this.activeKey).navigate(raw);
+  }
+  wc() {
+    return this.tab(this.activeKey).wc();
+  }
+}
+
+/** Вкладка одной сессии: то, чем управляет Claude (открыть, прочитать, снимок, клик, ввод). */
+class BrowserTab {
+  /** @param {BrowserPane} pane @param {string} key */
+  constructor(pane, key) {
+    this.pane = pane;
+    this.key = key;
+  }
+
   /** Открыть адрес (без схемы — https://, похоже на поиск — в DuckDuckGo). */
   async navigate(raw) {
     let url = String(raw).trim();
     if (!/^[a-z][a-z0-9+.-]*:/i.test(url)) url = /\s/.test(url) || !/\./.test(url) ? 'https://duckduckgo.com/?q=' + encodeURIComponent(url) : 'https://' + url;
-    if (!this.open) this.setOpen(true);
-    const wc = this.ensure().webContents;
+    // Открыть панель, только если это вкладка открытой сейчас сессии (фоновая сессия грузит молча)
+    if (this.key === this.pane.activeKey && !this.pane.open) this.pane.setOpen(true);
+    const wc = this.pane.ensure(this.key).webContents;
     await Promise.race([wc.loadURL(url).catch((e) => this.hooks.log('browser load: ' + e.message)), sleep(LOAD_TIMEOUT_MS)]);
     await sleep(300);
-    this.emitState();
+    this.pane.emitState();
     return { url: wc.getURL(), title: wc.getTitle() };
   }
 
   wc() {
-    const v = this.view;
+    const v = this.pane.tabs.get(this.key);
     if (!v || v.webContents.isDestroyed() || !v.webContents.getURL()) throw new Error('В браузере ничего не открыто — сначала navigate');
     return v.webContents;
   }
@@ -167,7 +255,7 @@ export class BrowserPane {
     wc.sendInputEvent({ type: 'mouseDown', ...p, button: 'left', clickCount: 1 });
     wc.sendInputEvent({ type: 'mouseUp', ...p, button: 'left', clickCount: 1 });
     await sleep(500);
-    this.emitState();
+    this.pane.emitState();
   }
 
   async press(key) {

@@ -155,8 +155,9 @@ const manager = new SessionManager({
   sessionExtras(session) {
     return {
       mcpServers: {
-        browser: makeBrowserServer(pane),
-        artifacts: makeArtifactServer(pane, (r) => emit({ kind: 'artifact', sessionId: session.sessionId, artifact: r })),
+        // Свой браузер у каждой сессии: инструменты Claude этой сессии управляют её вкладкой
+        browser: makeBrowserServer(pane.tab(session.sessionId)),
+        artifacts: makeArtifactServer(pane.tab(session.sessionId), (r) => emit({ kind: 'artifact', sessionId: session.sessionId, artifact: r })),
       },
       allowedTools: BROWSER_SAFE_TOOLS,
       appendSystemPrompt: SYSTEM_APPEND,
@@ -652,7 +653,11 @@ handle('cs:stop', (id) => manager.stop(id));
 handle('cs:set-mode', (id, mode) => manager.get(id)?.setPermissionMode(mode));
 handle('cs:set-model', (id, model) => manager.get(id)?.setModel(model));
 handle('cs:set-effort', (id, effort) => manager.get(id)?.setEffort(effort));
-handle('cs:set-active', (id) => manager.setActive(id));
+handle('cs:set-active', (id, adopt) => {
+  // Панель браузера показывает вкладку открытой сессии
+  pane.setActiveKey(id ?? 'none', !!adopt);
+  return manager.setActive(id);
+});
 handle('cs:permission-reply', (reply) => manager.answerPermission(reply));
 
 // ───────────── Встроенный браузер ─────────────

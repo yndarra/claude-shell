@@ -279,7 +279,7 @@ function UserActions({ text, uuid, parentUuid, ts, api }: { text: string; uuid?:
   const ref = useRef<HTMLDivElement>(null);
   // Только что отправленная («local-…») — тоже со всеми действиями: настоящий uuid окно найдёт
   // в файле по тексту при нажатии. Без действий — только служебные (автопродолжение, задачи)
-  const real = !!uuid && !uuid.startsWith('auto-') && !uuid.startsWith('task-');
+  const real = !!uuid && !uuid.startsWith('auto-') && !uuid.startsWith('task-') && !uuid.startsWith('dropped-');
   useEffect(() => {
     if (!menu) return;
     const close = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setMenu(false);
@@ -641,6 +641,8 @@ function ItemView({ item, cwd, running, sessionId }: { item: Item; cwd: string; 
             )}
             {item.text && <div className="user-text">{item.text}</div>}
           </div>
+          {/* Ответ остановили до начала — Claude Code выбросил эту реплику, Claude её не видел */}
+          {item.dropped && <div className="user-dropped">{t('Не дошло до Claude: ответ остановили до начала. Скопируй и отправь снова.')}</div>}
         </div>
       );
     case 'command':

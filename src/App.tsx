@@ -197,7 +197,7 @@ function saveDrafts(drafts: Record<string, Draft>) {
  */
 function RewindPicker({ items, onPick, onClose }: { items: Item[]; onPick: (it: Extract<Item, { kind: 'user' }>, mode: 'conversation' | 'files' | 'both') => void; onClose: () => void }) {
   // Все твои реплики, свежие сверху (и только что отправленные: их uuid найдётся при выборе)
-  const list = items.filter((x): x is Extract<Item, { kind: 'user' }> => x.kind === 'user' && !!x.uuid).reverse();
+  const list = items.filter((x): x is Extract<Item, { kind: 'user' }> => x.kind === 'user' && !!x.uuid && !x.dropped).reverse();
   const [sel, setSel] = useState(0);
   const cur = list[sel];
   const listRef = useRef<HTMLDivElement>(null);
@@ -644,9 +644,9 @@ export function App() {
 
   // ───────────── Действия ─────────────
 
-  function selectSession(id: string) {
+  function selectSession(id: string, adopt = false) {
     setActiveId(id);
-    window.api.setActive(id);
+    window.api.setActive(id, adopt);
     clearUnseen(id);
     setSeenAt((prev) => ({ ...prev, [id]: Date.now() }));
   }
@@ -927,7 +927,7 @@ export function App() {
         placeholders.current.set(sessionId, placeholder);
         setSessions((prev) => [placeholder, ...prev]);
         window.api.setDefaults({ lastCwd: cwd });
-        selectSession(sessionId);
+        selectSession(sessionId, true); // вкладка браузера со страницы новой сессии переходит к ней
       }
     }
 
@@ -971,7 +971,7 @@ export function App() {
       placeholders.current.set(sid, ph);
       setSessions((prev) => [ph, ...prev]);
       window.api.setDefaults({ lastCwd: cwd });
-      selectSession(sid);
+      selectSession(sid, true);
     }
     const localId = 'bash-' + ++localCounter.current;
     const id = sid;

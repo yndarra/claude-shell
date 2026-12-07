@@ -76,11 +76,27 @@ export async function loadSessionLinear(sessionId, hidden = []) {
   const seen = new Set();
   let last = null; // uuid последней записи (любого типа) — от него обычно идёт следующая
   let lastMsg = null; // uuid последнего показанного сообщения
+  // Прерванная в самом начале реплика: если ответ остановили до того, как Claude начал отвечать,
+  // Claude Code выбрасывает реплику из переписки — в файле от неё остаётся только запись очереди
+  // («queue-operation» enqueue с текстом) и следом «[Request interrupted by user]». Такие реплики
+  // показываем в ленте с пометкой «не дошло до Claude» — иначе текст пропадал бесследно.
+  /** @type {string[]} тексты, поставленные в очередь, но ещё не встреченные репликой */
+  let enqueued = [];
+  let dropped = 0;
+  const textOfContent = (c) => (typeof c === 'string' ? c : Array.isArray(c) ? c.filter((b) => b?.type === 'text').map((b) => b.text).join('\n') : '');
   const rl = readline.createInterface({ input: fs.createReadStream(file, { encoding: 'utf8' }), crlfDelay: Infinity });
   for await (const line of rl) {
     if (!line || line.charCodeAt(0) !== 123) continue;
     // Быстрый отсев служебных записей без разбора всей строки
     const head = line.slice(0, 400);
+    if (head.startsWith('{"type":"queue-operation"')) {
+      try {
+        const q = JSON.parse(line);
+        if (q.operation === 'enqueue' && typeof q.content === 'string' && q.content.trim()) enqueued.push(q.content);
+        else if (q.operation === 'remove' || q.operation === 'popAll') enqueued = [];
+      } catch {}
+      continue;
+    }
     if (/"type":"(progress|file-history-snapshot|last-prompt|mode|permission-mode|queue-operation|summary|custom-title|tag|agent-name|continued-in)"/.test(head) && !/"type":"(user|assistant)"/.test(head)) {
       const u = /"uuid":"([0-9a-f-]{36})"/.exec(head)?.[1];
       if (u) {
@@ -111,6 +127,12 @@ export async function loadSessionLinear(sessionId, hidden = []) {
       out.push({ type: 'system', subtype: 'compact_boundary', uuid: o.uuid });
       continue;
     }
+    // Сообщение, отправленное посреди хода, Claude Code вкладывает в ход вложением queued_command —
+    // оно дошло, из очереди «не дошедших» его убираем
+    if (o.type === 'attachment' && o.attachment?.type === 'queued_command' && enqueued.length) {
+      const p = String(o.attachment.prompt ?? '').replace(/\s+/g, ' ').trim();
+      enqueued = enqueued.filter((c) => c.replace(/\s+/g, ' ').trim() !== p);
+    }
     if (o.type !== 'user' && o.type !== 'assistant') continue;
     if (o.isMeta) continue;
     // Реплика пользователя ответвилась от более раннего места (не от предыдущей записи)
@@ -119,6 +141,19 @@ export async function loadSessionLinear(sessionId, hidden = []) {
       out.push({ type: 'system', subtype: 'branch', uuid: 'branch-' + o.uuid });
     }
     const ts = o.timestamp ? Date.parse(o.timestamp) : undefined;
+    if (isPrompt && enqueued.length) {
+      const text = textOfContent(o.message?.content).trim();
+      if (/^\[Request interrupted by user/.test(text)) {
+        // Всё, что стояло в очереди и не стало репликой, — выброшено прерыванием
+        for (const c of enqueued) out.push({ type: 'user', uuid: `dropped-${++dropped}`, parentUuid: null, parent_tool_use_id: null, ts, dropped: true, message: { role: 'user', content: c } });
+        enqueued = [];
+      } else {
+        // Обычная реплика: убираем из очереди её текст (и всё до него — оно уже разобрано)
+        const norm = (s) => s.replace(/\s+/g, ' ').trim();
+        const k = enqueued.findIndex((c) => norm(text).includes(norm(c)) || norm(c).includes(norm(text)));
+        enqueued = k >= 0 ? enqueued.slice(k + 1) : enqueued;
+      }
+    }
     lastMsg = o.uuid;
     out.push({
       type: o.type,

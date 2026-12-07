@@ -118,6 +118,7 @@ const en: Record<string, string> = {
   'Контекст сжат': 'Context compacted',
   'Ветка от более раннего сообщения — Claude не видел того, что выше': "Branched from an earlier message — Claude didn't see what's above",
   'Ход завершился с ошибкой': 'Turn ended with an error',
+  'Не дошло до Claude: ответ остановили до начала. Скопируй и отправь снова.': "Didn't reach Claude: the reply was stopped before it began. Copy it and send again.",
 };
 
 export default en;

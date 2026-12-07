@@ -247,6 +247,18 @@ export function Composer(props: {
   };
 
   const canSend = !!draft.text.trim() || draft.images.length > 0;
+  // После отправки кнопка «Отправить» сразу становится «Стоп» — прямо под курсором. Второй клик
+  // (двойной клик, дрогнула рука) останавливал ход, а Claude Code при такой ранней остановке
+  // выбрасывает только что отправленную реплику. Поэтому первую секунду после отправки «Стоп» молчит.
+  const sentAt = useRef(0);
+  const sendNow = () => {
+    sentAt.current = Date.now();
+    props.onSend();
+  };
+  const stopClick = () => {
+    if (Date.now() - sentAt.current < 1000) return;
+    props.onStop();
+  };
   const modelInfo = props.models.find((m) => m.value === props.model);
   const efforts = modelInfo?.efforts?.length ? EFFORTS.filter((e) => modelInfo.efforts!.includes(e.value)) : EFFORTS;
   const cycleMode = () => {
@@ -351,7 +363,7 @@ export function Composer(props: {
               }
               if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault();
-                if (canSend) props.onSend();
+                if (canSend) sendNow();
               // Esc (прервать ответ) и Esc Esc («Отмотать к…») — общий обработчик окна в App:
               // работают, где бы ни был фокус, а не только в поле ввода
               } else if (e.key === 'Tab' && e.shiftKey) {
@@ -363,11 +375,11 @@ export function Composer(props: {
           {/* Справа: идёт ответ и поле пустое — стоп; есть текст — отправить (стрелка как на Enter);
               пусто — микрофон (голосовой ввод Windows). Без цветной подложки, как в десктопе */}
           {props.running && !canSend ? (
-            <button className="comp-btn comp-stop" title={t('Остановить (Esc)')} onClick={props.onStop}>
+            <button className="comp-btn comp-stop" title={t('Остановить (Esc)')} onClick={stopClick}>
               <IconStop size={17} />
             </button>
           ) : canSend ? (
-            <button className="comp-btn comp-send" title={props.running ? t('В очередь (Enter)') : t('Отправить (Enter)')} onClick={props.onSend}>
+            <button className="comp-btn comp-send" title={props.running ? t('В очередь (Enter)') : t('Отправить (Enter)')} onClick={sendNow}>
               <IconEnter size={17} />
             </button>
           ) : (

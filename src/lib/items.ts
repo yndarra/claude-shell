@@ -7,7 +7,7 @@ import { t } from './i18n';
 export type ToolResult = { content: any; isError: boolean };
 
 export type Item =
-  | { kind: 'user'; key: string; text: string; images: string[]; uuid?: string; ts?: number; parentUuid?: string | null }
+  | { kind: 'user'; key: string; text: string; images: string[]; uuid?: string; ts?: number; parentUuid?: string | null; dropped?: boolean }
   | { kind: 'command'; key: string; text: string }
   | { kind: 'text'; key: string; text: string; uuid?: string; ts?: number }
   | { kind: 'thinking'; key: string; text: string }
@@ -148,7 +148,7 @@ export function buildItems(messages: RawMsg[]): Item[] {
         items.push({ kind: 'command', key, text });
         return;
       }
-      items.push({ kind: 'user', key, text, images, uuid: m.uuid, ts: m.ts, parentUuid: m.parentUuid });
+      items.push({ kind: 'user', key, text, images, uuid: m.uuid, ts: m.ts, parentUuid: m.parentUuid, ...(m.dropped ? { dropped: true } : {}) });
       return;
     }
 
