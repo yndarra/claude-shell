@@ -16,6 +16,8 @@ export function Ring({ w, size = 18 }: { w?: LimitWindow; size?: number }) {
   return (
     <svg className={`ring ${w ? '' : 'empty'}`} width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
       <circle className="ring-track" cx={size / 2} cy={size / 2} r={r} />
+      {/* Лимит кончился полностью — кружок не полый, а залит тем же цветом */}
+      {w && used >= 100 && <circle cx={size / 2} cy={size / 2} r={r} style={{ fill: limitColor(100) }} />}
       {w && used > 0 && (
         <circle
           className="ring-fill"

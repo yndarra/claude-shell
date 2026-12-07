@@ -282,6 +282,8 @@ export type Api = {
   extraAction(id: string): Promise<boolean | { error: string }>;
   /** Пункт меню правого клика: правка в поле, копирование ссылки/картинки, открыть ссылку */
   editAction(action: string, arg?: string, x?: number, y?: number): Promise<boolean | { error: string }>;
+  /** Голосовой ввод Windows (Win+H) в поле с курсором */
+  dictate(): Promise<boolean | { error: string }>;
   importDesktop(): Promise<{ groups: number; pinned: number; sessions: number } | { error: string }>;
   setAutoContinue(sessionId: string, on: boolean): Promise<unknown>;
   autoContinueSettings(partial: Partial<Pick<AutoContinue, 'enabled' | 'text'>>): Promise<unknown>;

@@ -3434,3 +3434,132 @@ body.dnd * {
 .menu-item:disabled:hover {
   background: none;
 }
+
+/* Аккаунты внизу боковой панели — одна кнопка на всю область */
+button.accounts-box {
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+}
+button.accounts-box:hover {
+  background: var(--bg-hover);
+}
+button.accounts-box .account-line {
+  padding: 3px 0;
+}
+
+/* Настройки в окне аккаунтов: строка «подпись — переключатель» */
+.settings-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+.settings-label {
+  flex: 1;
+  font-size: 13.5px;
+  color: var(--text-2);
+}
+.seg {
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  gap: 2px;
+}
+.seg-btn {
+  padding: 4px 12px;
+  border: none;
+  border-radius: 7px;
+  background: none;
+  font-size: 12.5px;
+  color: var(--text-3);
+  cursor: pointer;
+}
+.seg-btn.on {
+  background: var(--bg-active);
+  color: var(--text);
+}
+
+/* ───────── Поле ввода как в десктопе: «+» — текст — кнопка; длинный текст — наверх ─────────
+   Одна строка: внутри рамки 43 px (6 + 31 + 6) — нечётно, как высота цифр (11 px): текст и кнопки
+   встают ровно по середине. Несколько строк: текст сверху (минимум две строки), снизу ряд кнопок. */
+.composer {
+  padding: 6px;
+}
+.composer .composer-input {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: 'plus text send';
+  align-items: end;
+  column-gap: 4px;
+}
+.composer .composer-input.multi {
+  grid-template-areas:
+    'text text text'
+    'plus . send';
+  row-gap: 4px;
+}
+.composer .composer-input > .comp-plus {
+  grid-area: plus;
+}
+.composer .composer-input > textarea {
+  grid-area: text;
+  height: 31px;
+  min-height: 0;
+  field-sizing: fixed;
+  overflow: hidden;
+  padding: 4px 4px 5px;
+  line-height: 22px;
+}
+.composer .composer-input.multi > textarea {
+  height: auto;
+  field-sizing: content;
+  min-height: 52px;
+  max-height: 40vh;
+  overflow-y: auto;
+  padding: 4px 8px;
+}
+.composer .composer-input > .comp-btn:last-child {
+  grid-area: send;
+}
+.comp-btn {
+  width: 31px;
+  height: 31px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  color: var(--text-3);
+  cursor: pointer;
+}
+.comp-btn:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+.comp-send,
+.comp-stop {
+  color: var(--text);
+}
+
+/* «Новая сессия»: просто плюс, без цветного кружка; открыта — выделена, как сессия */
+.new-session svg {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  background: none;
+  color: var(--text-2);
+  top: 0;
+}
+.new-session.active {
+  background: var(--bg-active);
+}
+.new-session > span:not(.st) {
+  flex: 1;
+}

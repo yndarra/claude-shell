@@ -27,6 +27,19 @@ export const IconArrowUp = (p: P) => (
     <path d="M12 19V5M5 12l7-7 7 7" />
   </Svg>
 );
+/** Микрофон — диктовка (голосовой ввод Windows) */
+export const IconMic = (p: P) => (
+  <Svg {...p}>
+    <rect x="9" y="3" width="6" height="11" rx="3" />
+    <path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" />
+  </Svg>
+);
+/** Стрелка как на клавише Enter — отправить */
+export const IconEnter = (p: P) => (
+  <Svg {...p}>
+    <path d="M19 5v7a3 3 0 0 1-3 3H6M10 10.5 5.5 15l4.5 4.5" />
+  </Svg>
+);
 export const IconStop = (p: P) => (
   <Svg {...p}>
     <rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor" stroke="none" />

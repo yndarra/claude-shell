@@ -2,6 +2,7 @@
 // вход в аккаунты, опрос лимитов, страж сети, встроенный браузер.
 import { app, BrowserWindow, ipcMain, dialog, shell, nativeTheme, Notification, powerMonitor, clipboard } from 'electron';
 import fs from 'node:fs';
+import { execFile } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { APP_DIR, HOME, INSTALLED_EXE, APP_USER_MODEL_ID, CLI_EXE, buildChildEnv } from './env.mjs';
@@ -516,6 +517,15 @@ handle('cs:edit-action', (action, arg, x, y) => {
   else if (action === 'copyImage' && Number.isFinite(x) && Number.isFinite(y)) wc.copyImageAt(x, y);
   else return false;
   return true;
+});
+
+// Микрофон в поле ввода: голосовой ввод Windows (Win+H) — печатает туда, где стоит курсор
+// (окно перед этим ставит фокус в поле). Нажатие Win+H — через user32 keybd_event.
+handle('cs:dictate', () => {
+  const ps =
+    "Add-Type -Namespace CS -Name Keys -MemberDefinition '[DllImport(\"user32.dll\")] public static extern void keybd_event(byte b, byte s, int f, int e);';" +
+    '[CS.Keys]::keybd_event(0x5B,0,0,0);[CS.Keys]::keybd_event(0x48,0,0,0);[CS.Keys]::keybd_event(0x48,0,2,0);[CS.Keys]::keybd_event(0x5B,0,2,0)';
+  return new Promise((resolve) => execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { windowsHide: true, timeout: 10_000 }, (err) => resolve(err ? { error: String(err.message) } : true)));
 });
 
 // Кнопка необязательного модуля в шапке боковой панели

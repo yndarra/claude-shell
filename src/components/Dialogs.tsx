@@ -2,7 +2,7 @@
 // подтверждение (удаление), «сессия занята».
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Account, AccountInfo, Holder, Limits, ShellEvent } from '../types';
-import { t } from '../lib/i18n';
+import { getLang, setLang, t } from '../lib/i18n';
 import { LimitsDetails } from './Limits';
 import { IconX } from './Icons';
 
@@ -125,7 +125,27 @@ export function AccountsDialog(props: {
   const loginName = login?.accountId ? props.accounts.find((a) => a.id === login.accountId)?.name : t('новый аккаунт');
 
   return (
-    <Modal title={t('Аккаунты и лимиты')} onClose={close} width={640}>
+    <Modal title={t('Аккаунты и настройки')} onClose={close} width={640}>
+      {/* Язык интерфейса: окно перезагружается — все строки пересчитываются сразу */}
+      <div className="settings-row">
+        <span className="settings-label">{t('Язык интерфейса')}</span>
+        <span className="seg">
+          {(['ru', 'en'] as const).map((l) => (
+            <button
+              key={l}
+              className={`seg-btn ${getLang() === l ? 'on' : ''}`}
+              onClick={() => {
+                if (getLang() === l) return;
+                setLang(l);
+                window.api.setDefaults({ language: l });
+                window.location.reload();
+              }}
+            >
+              {l === 'ru' ? 'Русский' : 'English'}
+            </button>
+          ))}
+        </span>
+      </div>
       {login && (
         <div className={`login-box ${login.error ? 'error' : login.done ? 'done' : ''}`}>
           {login.done ? (

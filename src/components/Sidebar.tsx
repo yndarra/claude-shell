@@ -69,6 +69,8 @@ export type SidebarProps = {
   onRefreshLimits: (accountId: string) => Promise<unknown> | void;
   onLogin: (accountId: string) => void;
   onCollapse: () => void;
+  /** На странице новой сессии есть черновик */
+  newDraft: boolean;
   /** Поиск по тексту всех сессий: открыть сессию и поиск по её переписке (uuid — нужное сообщение) */
   onOpenFound: (id: string, query: string, uuid?: string) => void;
   /** Кнопки необязательных модулей в шапке (справа от «Claude Shell») */
@@ -916,24 +918,13 @@ export function Sidebar(props: SidebarProps) {
             <svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" dangerouslySetInnerHTML={{ __html: b.svg }} />
           </button>
         ))}
-        {/* Язык интерфейса: RU ⇄ EN. Окно перезагружается — все строки пересчитываются сразу */}
-        <button
-          className="lang-btn no-drag"
-          title={t('Язык интерфейса: русский. Нажми — переключить на английский')}
-          onClick={() => {
-            const next = getLang() === 'ru' ? 'en' : 'ru';
-            setLang(next);
-            window.api.setDefaults({ language: next });
-            window.location.reload();
-          }}
-        >
-          {getLang() === 'ru' ? 'RU' : 'EN'}
-        </button>
       </div>
 
-      <button className="new-session" onClick={props.onNew} title={t('Новая сессия (Ctrl+N)')}>
+      <button className={`new-session ${props.activeId ? '' : 'active'}`} onClick={props.onNew} title={t('Новая сессия (Ctrl+N)')}>
         <IconPlus size={16} />
         <span>{t('Новая сессия')}</span>
+        {/* В поле новой сессии что-то написано — та же отметка черновика, что у сессий */}
+        {props.newDraft && <StatusIcon status="draft" />}
       </button>
 
       <div className="search-row">
@@ -1027,30 +1018,23 @@ export function Sidebar(props: SidebarProps) {
         )}
       </div>
 
-      <div className="accounts-box">
+      {/* Аккаунты внизу — одна кнопка на всю область: клик где угодно открывает «Аккаунты и настройки».
+          Кольца лимитов — без процентов (подробности — в окне); на 100 % кольцо закрашено целиком */}
+      <button className="accounts-box" onClick={props.onAccounts} title={t('Аккаунты, лимиты и настройки')}>
         {props.net?.ok === false && (
-          <div className="net-line" title={t('Сообщения подождут и уйдут сами, когда связь вернётся')}>
+          <span className="net-line" title={t('Сообщения подождут и уйдут сами, когда связь вернётся')}>
             <IconWarn size={13} />
             {props.net.reason === 'country' ? t('Выход из страны {country} — Claude ждёт', { country: props.net.country }) : t('Нет связи с Claude — ждём')}
-          </div>
+          </span>
         )}
         {props.accounts.map((a) => (
-          <div key={a.id} className="account-line">
-            <button className="account-open" onClick={props.onAccounts} title={t('Аккаунты и лимиты')}>
-              <IconUsers size={13} />
-              <span className="account-name">{a.name}</span>
-            </button>
-            <LimitRings
-              limits={props.limits[a.id]}
-              info={props.accountInfo[a.id]}
-              name={a.name}
-              withText
-              onRefresh={() => props.onRefreshLimits(a.id)}
-              onLogin={() => props.onLogin(a.id)}
-            />
-          </div>
+          <span key={a.id} className="account-line">
+            <IconUsers size={13} />
+            <span className="account-name">{a.name}</span>
+            <LimitRings limits={props.limits[a.id]} info={props.accountInfo[a.id]} name={a.name} passive />
+          </span>
         ))}
-      </div>
+      </button>
 
       {ghost && (
         <div className="drag-ghost" style={{ left: ghost.x + 14, top: ghost.y + 10 }}>

@@ -8,7 +8,7 @@ import { EFFORTS, MODES, baseName, effortLabel, modeLabel, modelLabel, shortPath
 import { t } from '../lib/i18n';
 import { Dropdown } from './Menu';
 import { LimitRings } from './Limits';
-import { IconArrowUp, IconCheck, IconChevronDown, IconCopy, IconExternal, IconPaperclip, IconPlus, IconSearch, IconStop, IconX } from './Icons';
+import { IconCheck, IconChevronDown, IconCopy, IconEnter, IconExternal, IconMic, IconPlus, IconSearch, IconStop, IconX } from './Icons';
 
 export type Attachment = { mediaType: string; data: string; url: string };
 export type Draft = { text: string; images: Attachment[] };
@@ -191,6 +191,56 @@ export function Composer(props: {
     taRef.current?.focus();
   }, [props.autoFocusKey]);
 
+  // Одна строка или несколько — как в десктопе. Пока текст влезает в строку: слева «+», текст,
+  // справа кнопка. Не влез (или есть перенос Shift+Enter) — текст уходит наверх (минимум две
+  // строки: текущая и пустая под перенос), а «+» и кнопка — отдельным рядом снизу, в котором
+  // писать уже нельзя. Обратно в одну строку — когда текст снова влезает в ширину строки.
+  const [multi, setMulti] = useState(false);
+  const singleW = useRef(0);
+  const measure = useRef<CanvasRenderingContext2D | null>(null);
+  useLayoutEffect(() => {
+    const ta = taRef.current;
+    if (!ta) return;
+    const text = draft.text;
+    if (!multi) {
+      singleW.current = ta.clientWidth;
+      if (text.includes('\n') || ta.scrollHeight > ta.clientHeight + 2) setMulti(true);
+    } else if (!text.includes('\n')) {
+      const cs = getComputedStyle(ta);
+      measure.current ??= document.createElement('canvas').getContext('2d');
+      const ctx = measure.current;
+      if (!ctx) return;
+      ctx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+      const pad = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
+      if (!text || ctx.measureText(text).width < singleW.current - pad - 6) setMulti(false);
+    }
+  }, [draft.text, multi]);
+  // Высота поля меняется плавно (строки добавились, перешли в «несколько строк» и обратно)
+  const boxRef = useRef<HTMLDivElement>(null);
+  const lastH = useRef(0);
+  useLayoutEffect(() => {
+    const el = boxRef.current;
+    if (!el) return;
+    const h = el.offsetHeight;
+    if (lastH.current && Math.abs(h - lastH.current) > 1) {
+      el.style.overflow = 'hidden';
+      const a = el.animate([{ height: lastH.current + 'px' }, { height: h + 'px' }], { duration: 140, easing: 'cubic-bezier(.2,.7,.3,1)' });
+      a.onfinish = a.oncancel = () => (el.style.overflow = '');
+    }
+    lastH.current = h;
+  });
+  // Длинный черновик: вернулся к сессии — поле прокручено туда же, где было (по умолчанию — в самый низ)
+  const scrollPos = useRef<Record<string, number>>({});
+  useLayoutEffect(() => {
+    const ta = taRef.current;
+    if (!ta) return;
+    const key = String(props.autoFocusKey ?? '');
+    ta.scrollTop = scrollPos.current[key] ?? ta.scrollHeight;
+    return () => {
+      scrollPos.current[key] = ta.scrollTop;
+    };
+  }, [props.autoFocusKey]);
+
   const addFiles = async (files: FileList | File[]) => {
     const imgs = await Promise.all([...files].filter((f) => f.type.startsWith('image/')).map(readImage));
     if (imgs.length) setDraft({ ...draft, images: [...draft.images, ...imgs] });
@@ -217,7 +267,7 @@ export function Composer(props: {
         if (e.dataTransfer.files.length) addFiles(e.dataTransfer.files);
       }}
     >
-      <div className={`composer ${bashMode ? 'bash-mode' : ''}`}>
+      <div className={`composer ${bashMode ? 'bash-mode' : ''}`} ref={boxRef}>
         {bashMode && <div className="bash-hint">{t('Команда оболочки — выполнится в папке сессии, вывод увидит Claude со следующим сообщением')}</div>}
         {draft.images.length > 0 && (
           <div className="attachments">
@@ -250,7 +300,22 @@ export function Composer(props: {
             ))}
           </div>
         )}
-        <div className="composer-input">
+        <div className={`composer-input ${multi ? 'multi' : ''}`}>
+          {/* «+» внутри поля слева (как в десктопе) — добавить картинку */}
+          <button className="comp-btn comp-plus" title={t('Добавить картинку')} onClick={() => fileRef.current?.click()}>
+            <IconPlus size={17} />
+          </button>
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/*"
+            multiple
+            hidden
+            onChange={(e) => {
+              if (e.target.files) addFiles(e.target.files);
+              e.target.value = '';
+            }}
+          />
           <textarea
             ref={taRef}
             rows={1}
@@ -295,33 +360,32 @@ export function Composer(props: {
               }
             }}
           />
+          {/* Справа: идёт ответ и поле пустое — стоп; есть текст — отправить (стрелка как на Enter);
+              пусто — микрофон (голосовой ввод Windows). Без цветной подложки, как в десктопе */}
           {props.running && !canSend ? (
-            <button className="send-btn stop" title={t('Остановить (Esc)')} onClick={props.onStop}>
+            <button className="comp-btn comp-stop" title={t('Остановить (Esc)')} onClick={props.onStop}>
               <IconStop size={17} />
             </button>
+          ) : canSend ? (
+            <button className="comp-btn comp-send" title={props.running ? t('В очередь (Enter)') : t('Отправить (Enter)')} onClick={props.onSend}>
+              <IconEnter size={17} />
+            </button>
           ) : (
-            <button className="send-btn" title={props.running ? t('В очередь (Enter)') : t('Отправить (Enter)')} disabled={!canSend} onClick={props.onSend}>
-              <IconArrowUp size={17} />
+            <button
+              className="comp-btn comp-mic"
+              title={t('Диктовка — голосовой ввод Windows (Win+H)')}
+              onClick={() => {
+                taRef.current?.focus();
+                window.api.dictate();
+              }}
+            >
+              <IconMic size={17} />
             </button>
           )}
         </div>
       </div>
 
       <div className="composer-bar">
-        <button className="icon-btn" title={t('Прикрепить картинку')} onClick={() => fileRef.current?.click()}>
-          <IconPaperclip size={16} />
-        </button>
-        <input
-          ref={fileRef}
-          type="file"
-          accept="image/*"
-          multiple
-          hidden
-          onChange={(e) => {
-            if (e.target.files) addFiles(e.target.files);
-            e.target.value = '';
-          }}
-        />
         <Dropdown
           value={props.accountId}
           title={t('Аккаунт, с которого идут сообщения')}

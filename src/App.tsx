@@ -1895,6 +1895,7 @@ export function App() {
           waiting={waiting}
           unseen={sidebarUnseen}
           drafts={new Set(Object.keys(drafts).filter((k) => hasDraft(drafts[k])))}
+          newDraft={hasDraft(drafts[NEW])}
           queued={queuedIds}
           limitHit={limitHit}
           autoPending={new Set(Object.keys(autoPending))}

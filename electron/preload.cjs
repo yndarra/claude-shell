@@ -23,6 +23,7 @@ contextBridge.exposeInMainWorld('api', {
   resolveUser: (id, text) => invoke('cs:resolve-user', id, text),
   extraAction: (id) => invoke('cs:extra-action', id),
   editAction: (action, arg, x, y) => invoke('cs:edit-action', action, arg, x, y),
+  dictate: () => invoke('cs:dictate'),
   importDesktop: () => invoke('cs:import-desktop'),
 
   // Настройки и аккаунты

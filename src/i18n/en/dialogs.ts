@@ -104,6 +104,9 @@ const en: Record<string, string> = {
     'Tasks run while the app is open. A missed run (the app was closed) runs at the next start if no more than 12 hours have passed. If Claude asks for permission, you’ll get a notification and the task will wait for your answer.',
   'Всё равно здесь': 'Continue here anyway',
   'Закрыть сессию там и отправить здесь. Если там идёт ответ, он оборвётся': 'Close the session there and send here. A reply in progress there will be cut off',
+  'Аккаунты и настройки': 'Accounts and settings',
+  'Язык интерфейса': 'Interface language',
+  'Аккаунты, лимиты и настройки': 'Accounts, limits and settings',
 };
 
 export default en;

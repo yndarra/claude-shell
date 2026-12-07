@@ -202,6 +202,8 @@ const en: Record<string, string> = {
   'Сообщение ещё не записано в сессию — попробуй, когда Claude начнёт отвечать': "The message isn't in the session yet — try again once Claude starts replying",
   'Остановлено до ответа: Claude не получил это сообщение. Отправь его снова или нажми «Изменить».': "Stopped before a reply: Claude didn't get this message. Send it again or click Edit.",
   'Ответ остановлен': 'Response stopped',
+  'Добавить картинку': 'Add an image',
+  'Диктовка — голосовой ввод Windows (Win+H)': 'Dictation — Windows voice typing (Win+H)',
 };
 
 export default en;
