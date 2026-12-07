@@ -175,6 +175,8 @@ export type SearchResult = { hits: SearchHit[]; ms: number; cancelled?: boolean 
 /** Кнопка в шапке боковой панели от необязательного модуля (electron/extras) */
 export type HeaderButton = { id: string; title: string | { ru: string; en: string }; svg: string };
 export type BrowserState = { open: boolean; url: string; title: string; loading: boolean; canBack: boolean; canForward: boolean };
+/** Режим «Чат»: состояние встроенного claude.ai */
+export type ClaudeWebState = { accountId: string; url: string; title: string; loading: boolean; canBack: boolean; canForward: boolean };
 export type Artifact = { id: string; title: string; version: number; url: string; file?: string; updatedAt?: number };
 
 export type PublicConfig = {
@@ -250,6 +252,7 @@ export type ShellEvent =
   | { kind: 'config-changed' }
   | { kind: 'focus' }
   | { kind: 'browser'; state: BrowserState }
+  | { kind: 'claude-web'; state: ClaudeWebState }
   | { kind: 'auto-continue'; pending: Record<string, AutoPending> }
   | { kind: 'injected'; sessionId: string; localId: string; content: string; reason: string; isNew?: boolean; cwd?: string; title?: string }
   | { kind: 'update-ready'; restart: boolean; ui: boolean }
@@ -338,6 +341,13 @@ export type Api = {
   browserBounds(b: { x: number; y: number; width: number; height: number }): Promise<unknown>;
   browserOcclude(v: boolean): Promise<unknown>;
   browserNav(url: string): Promise<unknown>;
+  /** Режим «Чат» открыт — браузер справа спрятан */
+  browserSuspend(v: boolean): Promise<unknown>;
+  /** Режим «Чат»: показать claude.ai аккаунта (path — /artifacts, /projects …) */
+  webShow(accountId: string, path?: string): Promise<unknown>;
+  webHide(): Promise<unknown>;
+  webBounds(b: { x: number; y: number; width: number; height: number }): Promise<unknown>;
+  webCmd(c: 'back' | 'forward' | 'reload'): Promise<unknown>;
   browserCmd(cmd: 'back' | 'forward' | 'reload' | 'external'): Promise<unknown>;
   artifacts(): Promise<Artifact[]>;
   openPath(cwd: string, target: string): Promise<unknown>;

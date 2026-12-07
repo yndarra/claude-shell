@@ -80,6 +80,11 @@ contextBridge.exposeInMainWorld('api', {
   browserBounds: (b) => invoke('cs:browser-bounds', b),
   browserOcclude: (v) => invoke('cs:browser-occlude', v),
   browserNav: (url) => invoke('cs:browser-nav', url),
+  browserSuspend: (v) => invoke('cs:browser-suspend', v),
+  webShow: (accountId, url) => invoke('cs:web-show', accountId, url),
+  webHide: () => invoke('cs:web-hide'),
+  webBounds: (b) => invoke('cs:web-bounds', b),
+  webCmd: (c) => invoke('cs:web-cmd', c),
   browserCmd: (cmd) => invoke('cs:browser-cmd', cmd),
   artifacts: () => invoke('cs:artifacts'),
 

@@ -7,6 +7,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { APP_DIR, HOME, INSTALLED_EXE, APP_USER_MODEL_ID, CLI_EXE, buildChildEnv } from './env.mjs';
 import { searchSessionsText, findUserRecord } from './search.mjs';
+import { ClaudeWebPane } from './claudeweb.mjs';
 import { query } from '@anthropic-ai/claude-agent-sdk';
 import {
   loadConfig,
@@ -129,6 +130,8 @@ async function capture(file) {
 }
 
 const pane = new BrowserPane({ getWin: () => win, emit, log });
+// Режим «Чат»: claude.ai в окне (свой профиль у каждого аккаунта)
+const web = new ClaudeWebPane({ getWin: () => win, emit, log });
 // Терминалы справа (по одному на сессию)
 const terminals = new Terminals(emit);
 
@@ -664,7 +667,18 @@ handle('cs:permission-reply', (reply) => manager.answerPermission(reply));
 
 handle('cs:browser-open', (open) => pane.setOpen(!!open));
 handle('cs:browser-bounds', (b) => pane.setBounds(b));
-handle('cs:browser-occlude', (v) => pane.setOccluded(!!v));
+handle('cs:browser-occlude', (v) => {
+  // Диалог окна поверх — прячем и браузер справа, и claude.ai (нативные виды рисуются поверх всего)
+  pane.setOccluded(!!v);
+  web.setOccluded(!!v);
+});
+// Режим «Чат» открыт — браузер справа спрятан (своим флагом: закрытие диалога его не вернёт)
+handle('cs:browser-suspend', (v) => pane.setSuspended(!!v));
+// Режим «Чат»: claude.ai аккаунта accountId (url — /artifacts, /projects …)
+handle('cs:web-show', (accountId, url) => web.show(accountId, url));
+handle('cs:web-hide', () => web.hide());
+handle('cs:web-bounds', (b) => web.setBounds(b));
+handle('cs:web-cmd', (c) => web.cmd(c));
 handle('cs:browser-nav', (url) => pane.navigate(url));
 handle('cs:browser-cmd', (cmd) => {
   const wc = pane.view?.webContents;

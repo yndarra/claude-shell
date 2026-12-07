@@ -46,7 +46,14 @@ export class BrowserPane {
     this.activeKey = 'none';
     this.open = false; // панель показана в интерфейсе
     this.occluded = false; // поверх открыт диалог — прячем нативный вид
+    this.suspended = false; // открыт режим «Чат» (claude.ai на месте ленты) — панель спрятана
     this.bounds = { x: 0, y: 0, width: 0, height: 0 };
+  }
+
+  /** Режим «Чат» открыт/закрыт: панель прячется, но остаётся открытой (вернёшься — она на месте). */
+  setSuspended(v) {
+    this.suspended = v;
+    this.applyBounds();
   }
 
   /** Вкладка открытой сейчас сессии (или null, если её ещё нет). */
@@ -149,7 +156,7 @@ export class BrowserPane {
 
   /** Видна только вкладка открытой сессии — и только когда панель открыта и не закрыта диалогом. */
   applyBounds() {
-    const show = this.open && !this.occluded && this.bounds.width > 0;
+    const show = this.open && !this.occluded && !this.suspended && this.bounds.width > 0;
     for (const [k, v] of this.tabs) {
       if (v.webContents.isDestroyed()) continue;
       const vis = show && k === this.activeKey;

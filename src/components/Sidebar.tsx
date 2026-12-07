@@ -18,6 +18,7 @@ import type { Account, AccountInfo, HeaderButton, Holder, Limits, LiveState, Net
 import { baseName, relTime } from '../lib/format';
 import { getLang, setLang, t } from '../lib/i18n';
 import { ContextMenu, type ContextAction } from './Menu';
+import { CHAT_LINKS } from './ClaudeWeb';
 import { LimitRings } from './Limits';
 import { IconArchive, IconChevronRight, IconClock, IconFolderPlus, IconLock, IconPlus, IconSearch, IconSidebar, IconUsers, IconWarn, IconX } from './Icons';
 
@@ -71,6 +72,14 @@ export type SidebarProps = {
   onCollapse: () => void;
   /** На странице новой сессии есть черновик */
   newDraft: boolean;
+  /** Режим окна: «code» — сессии Claude Code, «chat» — claude.ai в окне */
+  mode: 'code' | 'chat';
+  onMode: (m: 'code' | 'chat') => void;
+  /** Аккаунт, чей claude.ai показан в режиме «Чат» */
+  chatAccount: string;
+  onChatAccount: (id: string) => void;
+  /** Открыть страницу claude.ai (/new, /recents, /projects, /artifacts) */
+  onChatNav: (path: string) => void;
   /** Поиск по тексту всех сессий: открыть сессию и поиск по её переписке (uuid — нужное сообщение) */
   onOpenFound: (id: string, query: string, uuid?: string) => void;
   /** Кнопки необязательных модулей в шапке (справа от «Claude Shell») */
@@ -918,8 +927,34 @@ export function Sidebar(props: SidebarProps) {
             <svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" dangerouslySetInnerHTML={{ __html: b.svg }} />
           </button>
         ))}
+        {/* Как «Chat / Code» в десктопе: сессии Claude Code или claude.ai прямо в окне */}
+        <span className="seg mode-switch no-drag">
+          <button className={`seg-btn ${props.mode === 'chat' ? 'on' : ''}`} onClick={() => props.onMode('chat')} title={t('Чаты claude.ai прямо в окне')}>
+            {t('Чат')}
+          </button>
+          <button className={`seg-btn ${props.mode === 'code' ? 'on' : ''}`} onClick={() => props.onMode('code')} title={t('Сессии Claude Code')}>
+            Code
+          </button>
+        </span>
       </div>
 
+      {props.mode === 'chat' ? (
+        <div className="chat-nav">
+          {CHAT_LINKS.map((l) => (
+            <button key={l.path} className="new-session" onClick={() => props.onChatNav(l.path)}>
+              <span>{t(l.label)}</span>
+            </button>
+          ))}
+          <div className="group-name">{t('Аккаунт claude.ai')}</div>
+          {props.accounts.map((acc) => (
+            <button key={acc.id} className={`session-item ${acc.id === props.chatAccount ? 'active' : ''}`} onClick={() => props.onChatAccount(acc.id)}>
+              <span className="session-title">{acc.name}</span>
+            </button>
+          ))}
+          <div className="empty-list chat-note">{t('У каждого аккаунта приложения свой вход на claude.ai — первый раз войди на странице справа.')}</div>
+        </div>
+      ) : (
+      <>
       <button className={`new-session ${props.activeId ? '' : 'active'}`} onClick={props.onNew} title={t('Новая сессия (Ctrl+N)')}>
         <IconPlus size={16} />
         <span>{t('Новая сессия')}</span>
@@ -1017,6 +1052,9 @@ export function Sidebar(props: SidebarProps) {
           </button>
         )}
       </div>
+
+      </>
+      )}
 
       {/* Аккаунты внизу — одна кнопка на всю область: клик где угодно открывает «Аккаунты и настройки».
           Кольца лимитов — без процентов (подробности — в окне); на 100 % кольцо закрашено целиком */}

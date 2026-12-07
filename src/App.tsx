@@ -12,6 +12,7 @@ import type {
   PublicConfig,
   QueueItem,
   RawMsg,
+  ClaudeWebState,
   SendPayload,
   SessionInfo,
   ShellEvent,
@@ -27,6 +28,7 @@ import { Composer, type Draft } from './components/Composer';
 import { PermissionCard } from './components/PermissionCard';
 import { SideChat, quoteBlock } from './components/SideChat';
 import { FindBar } from './components/FindBar';
+import { ClaudeWeb } from './components/ClaudeWeb';
 import { AccountsDialog, BusyDialog, ConfirmDialog, Modal, RenameDialog } from './components/Dialogs';
 import { BrowserPanel } from './components/BrowserPanel';
 import { FilesPanel } from './components/FilesPanel';
@@ -288,6 +290,13 @@ export function App() {
   const [queue, setQueue] = useState<QueueItem[]>([]);
   const [authError, setAuthError] = useState<{ accountId: string; error?: string } | null>(null);
   const [browser, setBrowser] = useState<BrowserState>(noBrowser);
+  // Режим окна, как переключатель «Chat / Code» в десктопе: «code» — сессии Claude Code,
+  // «chat» — claude.ai прямо в окне (чаты, артефакты, проекты) под аккаунтом chatAccount
+  const [viewMode, setViewMode] = useState<'code' | 'chat'>(() => readStored('ui-mode', 'code'));
+  const [chatAccount, setChatAccount] = useState<string>(() => readStored('chat-account', ''));
+  const [webState, setWebState] = useState<ClaudeWebState | null>(null);
+  useEffect(() => writeStored('ui-mode', viewMode), [viewMode]);
+  useEffect(() => writeStored('chat-account', chatAccount), [chatAccount]);
   const [panel, setPanel] = useState<'files' | 'terminal' | 'side' | null>(null);
   // Поиск по переписке (Ctrl+F)
   const [findOpen, setFindOpen] = useState(false);
@@ -460,6 +469,9 @@ export function App() {
           reloadHolders();
           // Вернулся в окно — открытая сессия просмотрена
           if (activeRef.current) clearUnseen(activeRef.current);
+          break;
+        case 'claude-web':
+          setWebState(ev.state);
           break;
         case 'browser':
           setBrowser(ev.state);
@@ -1669,6 +1681,24 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [config?.language, !!config]);
 
+  // Режим «Чат»: claude.ai выбранного аккаунта на месте ленты; браузер справа на это время спрятан
+  const chatAcc = config ? (config.accounts.some((a) => a.id === chatAccount) ? chatAccount : config.defaultAccountId) : '';
+  useEffect(() => {
+    if (!chatAcc) return;
+    if (viewMode === 'chat') {
+      window.api.browserSuspend(true);
+      window.api.webShow(chatAcc);
+    } else {
+      window.api.webHide();
+      window.api.browserSuspend(false);
+    }
+  }, [viewMode, chatAcc]);
+  /** Открыть страницу claude.ai (новый чат, артефакты …) — в режиме «Чат». */
+  const openChat = (path?: string) => {
+    setViewMode('chat');
+    if (chatAcc) window.api.webShow(chatAcc, path);
+  };
+
   if (!config) return <div className="app loading" />;
 
   const sidebar = config.sidebar ?? emptySidebar();
@@ -1901,6 +1931,14 @@ export function App() {
           autoPending={new Set(Object.keys(autoPending))}
           scheduled={scheduledSessions}
           onOpenFound={openFound}
+          mode={viewMode}
+          onMode={setViewMode}
+          chatAccount={chatAcc}
+          onChatAccount={(id) => {
+            setChatAccount(id);
+            setViewMode('chat');
+          }}
+          onChatNav={openChat}
           headerButtons={config.features?.headerButtons ?? []}
           holders={holders}
           net={net}
@@ -1958,7 +1996,17 @@ export function App() {
         />
       )}
 
-      <main className="main">
+      {viewMode === 'chat' && (
+        <ClaudeWeb
+          state={webState}
+          accountName={accounts.find((a) => a.id === chatAcc)?.name ?? ''}
+          sidebarOpen={sidebarOpen}
+          onShowSidebar={() => setSidebarOpen(true)}
+          onNav={(path) => openChat(path)}
+        />
+      )}
+      {/* Режим «Чат» — лента и панели спрятаны, но не разобраны: вернёшься — всё на месте */}
+      <main className="main" style={viewMode === 'chat' ? { display: 'none' } : undefined}>
         <header className="main-head drag">
           {!sidebarOpen && (
             <button className="icon-btn no-drag" title={t('Показать панель (Ctrl+B)')} onClick={() => setSidebarOpen(true)}>
@@ -2220,12 +2268,12 @@ export function App() {
         )}
       </main>
 
-      {browser.open && <BrowserPanel state={browser} layoutKey={`${sidebarOpen}`} onClose={() => window.api.browserOpen(false)} />}
-      {!browser.open && panel === 'terminal' && (
+      {viewMode === 'code' && browser.open && <BrowserPanel state={browser} layoutKey={`${sidebarOpen}`} onClose={() => window.api.browserOpen(false)} />}
+      {viewMode === 'code' && !browser.open && panel === 'terminal' && (
         <TerminalPanel id={activeId ?? 'new'} cwd={active?.cwd || activeLive?.cwd || newCwd || config.lastCwd} onClose={() => setPanel(null)} />
       )}
-      {!browser.open && panel === 'files' && active && <FilesPanel cwd={active.cwd} messages={view?.messages ?? []} onClose={() => setPanel(null)} />}
-      {!browser.open && panel === 'side' && sideChat && (
+      {viewMode === 'code' && !browser.open && panel === 'files' && active && <FilesPanel cwd={active.cwd} messages={view?.messages ?? []} onClose={() => setPanel(null)} />}
+      {viewMode === 'code' && !browser.open && panel === 'side' && sideChat && (
         <SideChat
           key={sideChat.id}
           sessionId={sideChat.id}

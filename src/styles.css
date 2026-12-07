@@ -3577,3 +3577,85 @@ button.accounts-box .account-line {
   font-size: 12px;
   color: var(--text-3);
 }
+
+/* ───────── Режим «Чат»: claude.ai на месте ленты ───────── */
+/* Шапка боковой панели тесная: промежутки меньше, переключатель компактный, а название
+   при нехватке места сокращается многоточием (переключатель и кнопки не уезжают за край) */
+.sidebar-top {
+  gap: 3px;
+}
+.app-name {
+  min-width: 0;
+  flex-shrink: 1;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.sidebar-top > :not(.app-name) {
+  flex-shrink: 0;
+}
+.mode-switch .seg-btn {
+  padding: 2px 7px;
+  font-size: 12px;
+}
+.claude-web {
+  display: flex;
+  flex-direction: column;
+}
+.claude-web-view {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+}
+.claude-web-hint {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  text-align: center;
+  color: var(--text-3);
+  font-size: 13px;
+}
+.claude-web-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.claude-web-links {
+  display: flex;
+  gap: 2px;
+  margin-right: 8px;
+}
+.claude-web-links .link-btn {
+  padding: 3px 8px;
+  border-radius: 7px;
+}
+.claude-web-links .link-btn.on {
+  background: var(--bg-active);
+}
+.claude-web-account {
+  font-size: 12px;
+  color: var(--text-3);
+  margin-right: 140px; /* место под системные кнопки окна (titleBarOverlay) */
+}
+.chat-nav {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-top: 2px;
+}
+.chat-nav .session-item {
+  margin: 0 10px;
+  width: calc(100% - 20px);
+}
+.chat-note {
+  padding: 10px 14px;
+  text-align: left;
+  font-size: 12px;
+}
+/* Кнопки модулей в шапке — поуже: название «Claude Shell» помещается целиком */
+.sidebar-top .head-extra {
+  width: 26px;
+}

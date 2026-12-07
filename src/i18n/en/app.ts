@@ -204,6 +204,11 @@ const en: Record<string, string> = {
   'Ответ остановлен': 'Response stopped',
   'Добавить картинку': 'Add an image',
   'Диктовка — голосовой ввод Windows (Win+H)': 'Dictation — Windows voice typing (Win+H)',
+  'Новый чат': 'New chat',
+  'Чаты': 'Chats',
+  'Проекты': 'Projects',
+  'Аккаунт claude.ai — выбирается в боковой панели': 'claude.ai account — pick it in the sidebar',
+  'Загружаю claude.ai… Первый раз войди в аккаунт — вход запомнится для этого аккаунта приложения.': 'Loading claude.ai… Sign in the first time — it is remembered for this app account.',
 };
 
 export default en;

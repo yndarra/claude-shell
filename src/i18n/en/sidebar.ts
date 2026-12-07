@@ -159,6 +159,11 @@ const en: Record<string, string> = {
   'Служебное': 'Internal',
   'Пометить непрочитанным': 'Mark as unread',
   'Пометить прочитанным': 'Mark as read',
+  'Чат': 'Chat',
+  'Чаты claude.ai прямо в окне': 'claude.ai chats right in the window',
+  'Сессии Claude Code': 'Claude Code sessions',
+  'Аккаунт claude.ai': 'claude.ai account',
+  'У каждого аккаунта приложения свой вход на claude.ai — первый раз войди на странице справа.': 'Each app account has its own claude.ai sign-in — sign in on the page on the right the first time.',
 };
 
 export default en;
