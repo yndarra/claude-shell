@@ -18,6 +18,7 @@ import { WebContentsView } from 'electron';
 import { createSdkMcpServer, tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
 import { ARTIFACTS_DIR } from './env.mjs';
+import { getConfig, setBrowserTab } from './config.mjs';
 
 const PARTITION = 'persist:claude-shell-browser';
 const LOAD_TIMEOUT_MS = 20_000;
@@ -44,7 +45,7 @@ export class BrowserPane {
     /** @type {Map<string, BrowserTab>} */
     this.tabApi = new Map();
     this.activeKey = 'none';
-    this.open = false; // панель показана в интерфейсе
+    this.open = false; // панель показана у открытой сейчас сессии (у каждой сессии — своё, см. saved)
     this.occluded = false; // поверх открыт диалог — прячем нативный вид
     this.suspended = false; // открыт режим «Чат» (claude.ai на месте ленты) — панель спрятана
     this.bounds = { x: 0, y: 0, width: 0, height: 0 };
@@ -73,8 +74,13 @@ export class BrowserPane {
     view.setVisible(false);
     win.contentView.addChildView(view);
     const wc = view.webContents;
-    // Интерфейсу интересна только вкладка открытой сессии
-    const push = () => key === this.activeKey && this.emitState();
+    // Интерфейсу интересна только вкладка открытой сессии; адрес запоминаем для сессии
+    // (вернёшься к ней, даже после перезапуска, — откроется та же страница)
+    const push = () => {
+      const u = wc.getURL();
+      if (u && u !== 'about:blank') setBrowserTab(key, { url: u });
+      if (key === this.activeKey) this.emitState();
+    };
     wc.on('did-navigate', push);
     wc.on('did-navigate-in-page', push);
     wc.on('page-title-updated', push);
@@ -111,8 +117,16 @@ export class BrowserPane {
       this.tabs.set(k, /** @type {WebContentsView} */ (this.tabs.get('none')));
       this.tabs.delete('none');
     }
+    if (adopt && this.activeKey === 'none') setBrowserTab(k, { open: this.open });
     this.activeKey = k;
     if (this.tabs.has(k)) this.usedAt.set(k, Date.now());
+    // Панель — как её оставили в этой сессии (по умолчанию закрыта)
+    const saved = /** @type {Record<string, { open?: boolean, url?: string }>} */ (getConfig()?.browserTabs ?? {})[k];
+    this.open = k === 'none' ? false : !!saved?.open;
+    if (this.open && !this.tabs.has(k)) {
+      const v = this.ensure(k);
+      if (saved?.url) v.webContents.loadURL(saved.url).catch((e) => this.hooks.log('browser restore: ' + e.message));
+    }
     this.applyBounds();
     this.emitState();
   }
@@ -167,7 +181,14 @@ export class BrowserPane {
 
   setOpen(open) {
     this.open = open;
-    if (open) this.ensure();
+    setBrowserTab(this.activeKey, { open });
+    if (open) {
+      const had = this.tabs.has(this.activeKey);
+      const v = this.ensure();
+      // Вкладки ещё нет, а адрес у сессии запомнен — открыть его
+      const url = (getConfig()?.browserTabs ?? {})[this.activeKey]?.url;
+      if (!had && url) v.webContents.loadURL(url).catch((e) => this.hooks.log('browser restore: ' + e.message));
+    }
     this.applyBounds();
     this.emitState();
   }
@@ -198,8 +219,10 @@ class BrowserTab {
   async navigate(raw) {
     let url = String(raw).trim();
     if (!/^[a-z][a-z0-9+.-]*:/i.test(url)) url = /\s/.test(url) || !/\./.test(url) ? 'https://duckduckgo.com/?q=' + encodeURIComponent(url) : 'https://' + url;
-    // Открыть панель, только если это вкладка открытой сейчас сессии (фоновая сессия грузит молча)
+    // Открыть панель, только если это вкладка открытой сейчас сессии (фоновая сессия грузит молча,
+    // но панель у неё запомнится открытой — перейдёшь в сессию, увидишь страницу)
     if (this.key === this.pane.activeKey && !this.pane.open) this.pane.setOpen(true);
+    else if (this.key !== this.pane.activeKey) setBrowserTab(this.key, { open: true });
     const wc = this.pane.ensure(this.key).webContents;
     await Promise.race([wc.loadURL(url).catch((e) => this.hooks.log('browser load: ' + e.message)), sleep(LOAD_TIMEOUT_MS)]);
     await sleep(300);

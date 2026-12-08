@@ -18,7 +18,7 @@ export function Ring({ w, size = 18 }: { w?: LimitWindow; size?: number }) {
       <circle className="ring-track" cx={size / 2} cy={size / 2} r={r} />
       {/* Лимит кончился полностью (ровно 100 %) — кольцо, как обычно, целиком красное, а внутри,
           с зазором, ещё красная точка: видно издалека, что этот лимит исчерпан */}
-      {w && used >= 100 && <circle cx={size / 2} cy={size / 2} r={Math.max(1.5, r - 3)} style={{ fill: limitColor(100) }} />}
+      {w && used >= 100 && <circle cx={size / 2} cy={size / 2} r={Math.max(1.5, r - 4)} style={{ fill: limitColor(100) }} />}
       {w && used > 0 && (
         <circle
           className="ring-fill"

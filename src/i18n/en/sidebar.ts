@@ -164,6 +164,8 @@ const en: Record<string, string> = {
   'Сессии Claude Code': 'Claude Code sessions',
   'Аккаунт claude.ai': 'claude.ai account',
   'У каждого аккаунта приложения свой вход на claude.ai — первый раз войди на странице справа.': 'Each app account has its own claude.ai sign-in — sign in on the page on the right the first time.',
+  'Чат — claude.ai прямо в окне': 'Chat — claude.ai right in the window',
+  'Code — сессии Claude Code': 'Code — Claude Code sessions',
 };
 
 export default en;

@@ -3594,9 +3594,13 @@ button.accounts-box .account-line {
 .sidebar-top > :not(.app-name) {
   flex-shrink: 0;
 }
+/* Иконки «Чат | Code»: 15 px в кнопке 25×21 — поля по 5 и 3 px, целые: иконка ровно по середине */
 .mode-switch .seg-btn {
-  padding: 2px 7px;
-  font-size: 12px;
+  width: 25px;
+  height: 21px;
+  padding: 0;
+  display: grid;
+  place-items: center;
 }
 .claude-web {
   display: flex;

@@ -20,7 +20,7 @@ import { getLang, setLang, t } from '../lib/i18n';
 import { ContextMenu, type ContextAction } from './Menu';
 import { CHAT_LINKS } from './ClaudeWeb';
 import { LimitRings } from './Limits';
-import { IconArchive, IconChevronRight, IconClock, IconFolderPlus, IconLock, IconPlus, IconSearch, IconSidebar, IconUsers, IconWarn, IconX } from './Icons';
+import { IconArchive, IconChat, IconCode, IconChevronRight, IconClock, IconFolderPlus, IconLock, IconPlus, IconSearch, IconSidebar, IconUsers, IconWarn, IconX } from './Icons';
 
 type Status = 'waiting' | 'running' | 'queued' | 'auto' | UnseenKind | 'scheduled' | 'draft' | '';
 
@@ -187,23 +187,46 @@ export function Sidebar(props: SidebarProps) {
   const pinnedList = sb.pinned ?? [];
 
   // Видимые сессии (архив отдельно) и дерево форков: родитель → дети
-  const { visible, children } = useMemo(() => {
+  //
+  // Связи «ветка → родитель» бывают неустойчивыми: часть их угадывается по общему началу переписки,
+  // часть берётся из карточек десктопа, а десктоп их переписывает. Если сессию ты сам положил
+  // в группу или закрепил, она не уходит веткой под родителя из другого раздела — остаётся корнем
+  // в своём разделе (вместе со своими ветками). Иначе дерево целиком «переезжало» в Recents,
+  // стоило связи смениться.
+  const { visible, children, nested } = useMemo(() => {
     const visible = props.sessions.filter((s) => s.archived === showArchived);
-    const ids = new Set(visible.map((s) => s.id));
+    const byId = new Map(visible.map((s) => [s.id, s]));
+    const groupIds = new Set(sb.groups.map((g) => g.id));
+    const pinned = new Set(sb.pinned ?? []);
+    /** Раздел, куда сессию положили явно (закрепили / в группу), или null */
+    const explicit = (id: string) => (pinned.has(id) ? PINNED : sb.member[id] && groupIds.has(sb.member[id]) ? sb.member[id] : null);
+    /** Раздел ветки по родителям: первый явно положенный предок (или null — Recents) */
+    const sectionUp = (id: string) => {
+      const seen = new Set<string>();
+      for (let cur: string | undefined = id; cur && byId.has(cur) && !seen.has(cur); cur = byId.get(cur)?.forkOf) {
+        seen.add(cur);
+        const e = explicit(cur);
+        if (e) return e;
+      }
+      return null;
+    };
+    const nested = new Set<string>();
     const children = new Map<string, SessionInfo[]>();
     for (const s of visible) {
-      if (s.forkOf && ids.has(s.forkOf)) {
-        if (!children.has(s.forkOf)) children.set(s.forkOf, []);
-        children.get(s.forkOf)!.push(s);
-      }
+      if (!s.forkOf || !byId.has(s.forkOf)) continue;
+      const own = explicit(s.id);
+      if (own && own !== sectionUp(s.forkOf)) continue; // своя группа — не под чужого родителя
+      nested.add(s.id);
+      if (!children.has(s.forkOf)) children.set(s.forkOf, []);
+      children.get(s.forkOf)!.push(s);
     }
     // Дети: сначала ручной порядок, остальные — по времени создания
     for (const [pid, list] of children) children.set(pid, ordered(list, sb.order['fork:' + pid], (a, b) => a.createdAt - b.createdAt));
-    return { visible, children };
-  }, [props.sessions, showArchived, sb.order]);
+    return { visible, children, nested };
+  }, [props.sessions, showArchived, sb.order, sb.member, sb.groups, sb.pinned]);
 
   const visibleIds = useMemo(() => new Set(visible.map((s) => s.id)), [visible]);
-  const isChild = (s: SessionInfo) => !!s.forkOf && visibleIds.has(s.forkOf);
+  const isChild = (s: SessionInfo) => nested.has(s.id);
   const roots = visible.filter((s) => !isChild(s));
 
   // Поиск — плоский список без дерева
@@ -929,11 +952,11 @@ export function Sidebar(props: SidebarProps) {
         ))}
         {/* Как «Chat / Code» в десктопе: сессии Claude Code или claude.ai прямо в окне */}
         <span className="seg mode-switch no-drag">
-          <button className={`seg-btn ${props.mode === 'chat' ? 'on' : ''}`} onClick={() => props.onMode('chat')} title={t('Чаты claude.ai прямо в окне')}>
-            {t('Чат')}
+          <button className={`seg-btn ${props.mode === 'chat' ? 'on' : ''}`} onClick={() => props.onMode('chat')} title={t('Чат — claude.ai прямо в окне')}>
+            <IconChat size={15} />
           </button>
-          <button className={`seg-btn ${props.mode === 'code' ? 'on' : ''}`} onClick={() => props.onMode('code')} title={t('Сессии Claude Code')}>
-            Code
+          <button className={`seg-btn ${props.mode === 'code' ? 'on' : ''}`} onClick={() => props.onMode('code')} title={t('Code — сессии Claude Code')}>
+            <IconCode size={15} />
           </button>
         </span>
       </div>

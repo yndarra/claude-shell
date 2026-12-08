@@ -76,6 +76,23 @@ function defaults() {
 // Проверочный запуск (--selftest, --capture) не должен перезаписывать конфиг
 // работающего рядом приложения своим старым снимком
 let readOnly = false;
+/**
+ * Панель браузера справа — своя у каждой сессии: открыта ли и какой адрес был открыт.
+ * По умолчанию закрыта. Храним последние 60 сессий, старые записи выбрасываем.
+ * @param {string} key id сессии
+ * @param {{ open?: boolean, url?: string } | null} patch null — забыть
+ */
+export function setBrowserTab(key, patch) {
+  if (!key || key === 'none') return;
+  const all = { ...(config.browserTabs ?? {}) };
+  if (patch === null) delete all[key];
+  else all[key] = { ...(all[key] ?? {}), ...patch, at: Date.now() };
+  const keys = Object.keys(all);
+  if (keys.length > 60) for (const k of keys.sort((a, b) => (all[a].at ?? 0) - (all[b].at ?? 0)).slice(0, keys.length - 60)) delete all[k];
+  config.browserTabs = all;
+  saveConfig();
+}
+
 export function setReadOnly(v) {
   readOnly = v;
 }

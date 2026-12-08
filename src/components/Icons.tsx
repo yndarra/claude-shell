@@ -215,6 +215,12 @@ export const IconChat = (p: P) => (
     <path d="M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-8l-4 3v-3H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" />
   </Svg>
 );
+/** Код — «</>» (переключатель «Чат | Code») */
+export const IconCode = (p: P) => (
+  <Svg {...p}>
+    <path d="m8.5 7.5-5 4.5 5 4.5M15.5 7.5l5 4.5-5 4.5M13.5 5l-3 14" />
+  </Svg>
+);
 export const IconBranch = (p: P) => (
   <Svg {...p}>
     <circle cx="6" cy="5" r="2" />
