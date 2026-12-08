@@ -947,7 +947,12 @@ export function Sidebar(props: SidebarProps) {
             title={typeof b.title === 'string' ? b.title : b.title[getLang()] ?? b.title.ru}
             onClick={() => window.api.extraAction(b.id)}
           >
-            <svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" dangerouslySetInnerHTML={{ __html: b.svg }} />
+            {b.image ? (
+              // Свой значок программы — как в её окне и на панели задач
+              <img src={b.image} width={16} height={16} alt="" draggable={false} />
+            ) : (
+              <svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" dangerouslySetInnerHTML={{ __html: b.svg ?? '' }} />
+            )}
           </button>
         ))}
         {/* Как «Chat / Code» в десктопе: сессии Claude Code или claude.ai прямо в окне */}

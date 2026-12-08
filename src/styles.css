@@ -3663,3 +3663,49 @@ button.accounts-box .account-line {
 .sidebar-top .head-extra {
   width: 26px;
 }
+
+/* ───────── Всплывающее появляется плавно: окна, меню, карточки, подсказки ─────────
+   Коротко (120–160 мс) и только прозрачность + лёгкий сдвиг/масштаб — не мешает работать */
+@keyframes pop-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97) translateY(4px);
+  }
+}
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+}
+.overlay {
+  animation: pop-fade 0.14s ease-out;
+}
+.overlay > .modal {
+  animation: pop-in 0.16s cubic-bezier(0.2, 0.7, 0.3, 1);
+}
+.menu,
+.limits-pop,
+.cmd-menu,
+.find-bar {
+  animation: menu-in 0.12s ease-out;
+}
+.lightbox {
+  animation: pop-fade 0.14s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .overlay,
+  .overlay > .modal,
+  .menu,
+  .limits-pop,
+  .cmd-menu,
+  .find-bar,
+  .lightbox {
+    animation: none;
+  }
+}

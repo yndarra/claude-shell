@@ -173,7 +173,7 @@ export type SearchHit = {
 };
 export type SearchResult = { hits: SearchHit[]; ms: number; cancelled?: boolean };
 /** Кнопка в шапке боковой панели от необязательного модуля (electron/extras) */
-export type HeaderButton = { id: string; title: string | { ru: string; en: string }; svg: string };
+export type HeaderButton = { id: string; title: string | { ru: string; en: string }; svg?: string; /** Свой значок программы (data URL) — вместо svg */ image?: string };
 export type BrowserState = { open: boolean; url: string; title: string; loading: boolean; canBack: boolean; canForward: boolean };
 /** Режим «Чат»: состояние встроенного claude.ai */
 export type ClaudeWebState = { accountId: string; url: string; title: string; loading: boolean; canBack: boolean; canForward: boolean };

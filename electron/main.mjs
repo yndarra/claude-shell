@@ -1,6 +1,6 @@
 // Главный процесс Electron: окно, связь с интерфейсом (IPC), уведомления,
 // вход в аккаунты, опрос лимитов, страж сети, встроенный браузер.
-import { app, BrowserWindow, ipcMain, dialog, shell, nativeTheme, Notification, powerMonitor, clipboard } from 'electron';
+import { app, BrowserWindow, ipcMain, dialog, shell, nativeTheme, Notification, powerMonitor, clipboard, nativeImage } from 'electron';
 import fs from 'node:fs';
 import { execFile } from 'node:child_process';
 import path from 'node:path';
@@ -581,7 +581,7 @@ handle('cs:config', () => ({
   // Что умеет эта сборка: вход через claude.ai есть, только если подключён модуль extras
   features: {
     claudeaiLogin: !!extras.features.claudeaiLogin,
-    headerButtons: extras.buttons.map(({ id, title, svg }) => ({ id, title, svg })),
+    headerButtons: extras.buttons.map(({ id, title, svg, image }) => ({ id, title, svg, image: image ? imageDataUrl(image) : undefined })),
   },
 }));
 handle('cs:clear-interrupted', (id) => {
@@ -878,6 +878,20 @@ const extras = {
   features: /** @type {Record<string, boolean>} */ ({}),
   buttons: /** @type {{ id: string, title: any, svg: string, run: () => any }[]} */ ([]),
 };
+
+/** Значок кнопки модуля (свой .png/.ico программы) → data URL, 32×32 — чётко на 16 px и при масштабе 200 %. */
+const iconCache = new Map();
+function imageDataUrl(file) {
+  if (!iconCache.has(file)) {
+    let url = '';
+    try {
+      const img = nativeImage.createFromPath(file);
+      if (!img.isEmpty()) url = img.resize({ width: 32, height: 32, quality: 'best' }).toDataURL();
+    } catch {}
+    iconCache.set(file, url);
+  }
+  return iconCache.get(file) || undefined;
+}
 
 /** Подключить модули из electron/extras (нет папки — ничего не делаем). */
 async function loadExtras(ctx) {
