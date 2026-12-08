@@ -250,6 +250,22 @@ export function renameAccount(id, name) {
   }
 }
 
+/**
+ * Цвет аккаунта (кружок у его имени): цвет «#rrggbb» или градиент «linear-gradient(…)» из цветов.
+ * Пустая строка — без цвета. Что-то другое не принимаем: значение попадает в стиль окна.
+ */
+export function setAccountColor(id, color) {
+  const acc = config.accounts.find((a) => a.id === id);
+  if (!acc) return false;
+  const c = String(color ?? '').trim();
+  const ok = !c || /^#[0-9a-f]{3,8}$/i.test(c) || /^linear-gradient\(\d{1,3}deg(, ?#[0-9a-f]{3,8}){2,4}\)$/i.test(c);
+  if (!ok) throw new Error('Неверный цвет');
+  if (c) acc.color = c;
+  else delete acc.color;
+  saveConfig();
+  return true;
+}
+
 /** Общие настройки по умолчанию (модель, effort, режим, аккаунт, последняя папка). */
 export function setDefaults(partial) {
   for (const key of ['defaultAccountId', 'model', 'effort', 'permissionMode', 'lastCwd', 'language']) {

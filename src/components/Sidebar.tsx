@@ -19,6 +19,7 @@ import { baseName, relTime } from '../lib/format';
 import { getLang, setLang, t } from '../lib/i18n';
 import { ContextMenu, type ContextAction } from './Menu';
 import { CHAT_LINKS } from './ClaudeWeb';
+import { AccountDot } from './AccountColor';
 import { LimitRings } from './Limits';
 import { IconArchive, IconChat, IconCode, IconChevronRight, IconClock, IconFolderPlus, IconLock, IconPlus, IconSearch, IconSidebar, IconUsers, IconWarn, IconX } from './Icons';
 
@@ -980,6 +981,7 @@ export function Sidebar(props: SidebarProps) {
           <div className="group-name">{t('Аккаунт claude.ai')}</div>
           {props.accounts.map((acc) => (
             <button key={acc.id} className={`session-item ${acc.id === props.chatAccount ? 'active' : ''}`} onClick={() => props.onChatAccount(acc.id)}>
+              <AccountDot color={acc.color} />
               <span className="session-title">{acc.name}</span>
             </button>
           ))}
@@ -1090,7 +1092,7 @@ export function Sidebar(props: SidebarProps) {
         )}
         {props.accounts.map((a) => (
           <span key={a.id} className="account-line">
-            <IconUsers size={13} />
+            <AccountDot color={a.color} />
             <span className="account-name">{a.name}</span>
             <LimitRings limits={props.limits[a.id]} info={props.accountInfo[a.id]} name={a.name} passive />
           </span>

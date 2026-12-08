@@ -36,6 +36,7 @@ contextBridge.exposeInMainWorld('api', {
   addAccount: (name, token) => invoke('cs:account-add', name, token),
   removeAccount: (id) => invoke('cs:account-remove', id),
   renameAccount: (id, name) => invoke('cs:account-rename', id, name),
+  setAccountColor: (id, color) => invoke('cs:account-color', id, color),
   refreshAccount: (id) => invoke('cs:account-refresh', id),
   setActiveAccount: (id) => invoke('cs:active-account', id),
   pickFolder: (defaultPath) => invoke('cs:pick-folder', defaultPath),

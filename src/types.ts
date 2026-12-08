@@ -72,7 +72,7 @@ export type Limits = {
   updatedAt?: number;
 };
 
-export type Account = { id: string; name: string; kind: 'cli' | 'oauth' | 'token' | 'apikey'; hasToken: boolean };
+export type Account = { id: string; name: string; kind: 'cli' | 'oauth' | 'token' | 'apikey'; hasToken: boolean; /** Цвет кружка: «#rrggbb» или «linear-gradient(…)» */ color?: string };
 export type AccountInfo = {
   email?: string;
   displayName?: string;
@@ -309,6 +309,7 @@ export type Api = {
   addApiKeyAccount(name: string, key: string): Promise<{ id: string } | { error: string }>;
   removeAccount(id: string): Promise<unknown>;
   renameAccount(id: string, name: string): Promise<unknown>;
+  setAccountColor(id: string, color: string): Promise<boolean | { error: string }>;
   refreshAccount(id: string): Promise<{ info?: AccountInfo; limits?: Limits } | { error: string }>;
   setActiveAccount(id: string): Promise<unknown>;
   pickFolder(defaultPath?: string): Promise<string | null>;

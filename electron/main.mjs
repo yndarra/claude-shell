@@ -18,6 +18,7 @@ import {
   addApiKeyAccount,
   removeAccount,
   renameAccount,
+  setAccountColor,
   setDefaults,
   setSessionPrefs,
   setAccountInfo,
@@ -625,6 +626,7 @@ handle('cs:account-remove', (id) => {
   if (acc) removeAccountDir(acc);
   return true;
 });
+handle('cs:account-color', (id, color) => setAccountColor(id, color));
 handle('cs:account-rename', (id, name) => {
   renameAccount(id, name);
   return true;

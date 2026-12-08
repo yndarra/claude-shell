@@ -8,6 +8,7 @@ import { EFFORTS, MODES, baseName, effortLabel, modeLabel, modelLabel, shortPath
 import { t } from '../lib/i18n';
 import { Dropdown } from './Menu';
 import { LimitRings } from './Limits';
+import { AccountDot } from './AccountColor';
 import { IconCheck, IconChevronDown, IconCopy, IconEnter, IconExternal, IconMic, IconPlus, IconSearch, IconStop, IconX } from './Icons';
 
 export type Attachment = { mediaType: string; data: string; url: string };
@@ -402,6 +403,8 @@ export function Composer(props: {
           value={props.accountId}
           title={t('Аккаунт, с которого идут сообщения')}
           label={props.accounts.find((a) => a.id === props.accountId)?.name ?? t('Аккаунт')}
+          // Цвет аккаунта — кружком перед именем (если выбран)
+          icon={props.accounts.find((a) => a.id === props.accountId)?.color ? <AccountDot color={props.accounts.find((a) => a.id === props.accountId)?.color} size={9} /> : undefined}
           className="account-chip"
           options={[
             ...props.accounts.map((a) => ({

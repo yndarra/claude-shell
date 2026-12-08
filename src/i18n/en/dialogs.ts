@@ -133,6 +133,12 @@ const en: Record<string, string> = {
   'Нестабильные тесты': 'Flaky test tracker',
   'Тесты, которые то проходят, то падают в последних прогонах CI.': 'Find tests that pass and fail intermittently across recent CI runs.',
   'Найди нестабильные тесты: те, что в последних прогонах CI то проходят, то падают. Для каждого — вероятная причина и как починить.': 'Find flaky tests that pass and fail intermittently in recent CI runs. For each, give the likely cause and how to fix it.',
+  'Цвет аккаунта': 'Account color',
+  'Первый цвет': 'First color',
+  'Второй цвет': 'Second color',
+  'Свой градиент': 'Custom gradient',
+  'Только первый цвет': 'First color only',
+  'Без цвета': 'No color',
 };
 
 export default en;

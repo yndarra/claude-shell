@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Account, AccountInfo, Holder, Limits, ShellEvent } from '../types';
 import { getLang, setLang, t } from '../lib/i18n';
 import { LimitsDetails } from './Limits';
+import { AccountColorPicker } from './AccountColor';
 import { IconX } from './Icons';
 
 export function Modal({ title, onClose, children, width = 560 }: { title: string; onClose: () => void; children: ReactNode; width?: number }) {
@@ -205,6 +206,7 @@ export function AccountsDialog(props: {
           return (
             <div key={a.id} className="account-card">
               <div className="account-head">
+                <AccountColorPicker color={a.color} onChange={(c) => window.api.setAccountColor(a.id, c).then(props.onChanged)} />
                 <input
                   className="account-name-input"
                   defaultValue={a.name}
