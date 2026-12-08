@@ -642,8 +642,10 @@ export function Sidebar(props: SidebarProps) {
     const h = floatRef.current?.height ?? 32;
     const mid = Math.min(Math.max(y, lr.top + h / 2), lr.bottom - h / 2);
     const yl = mid - lr.top + list.scrollTop;
-    // Снимок раскладки — при первом расчёте после начала (фантом уже на месте сессии, её ветки свёрнуты)
-    const snap = (layoutSnap.current ??= takeLayout(list));
+    // Раскладка — живая, на каждое движение: границы перестановок едут вместе со строками и фантомом.
+    // Был вариант «как в Claude Code» — границы из снимка на момент начала (layoutSnap), — но так
+    // понравилось меньше; снимок больше не берём (takeLayout просто читает текущее положение строк)
+    const snap = takeLayout(list);
     // Сколько строк своей середины уже «перешагнула» зажатая — столько и стоит над фантомом
     const passed = (mids: number[]) => mids.filter((m) => m < yl).length;
 
