@@ -1,7 +1,7 @@
 // Главный компонент: состояние приложения (сессии, живые процессы, разрешения,
 // черновики, очередь на время пропажи связи, группы), обработка событий из главного
 // процесса и раскладка окна (боковая панель · переписка · браузер справа).
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   UnseenKind,
   BrowserState,
@@ -34,7 +34,7 @@ import { BrowserPanel } from './components/BrowserPanel';
 import { FilesPanel } from './components/FilesPanel';
 import { TerminalPanel } from './components/TerminalPanel';
 import { TasksPage } from './components/TasksDialog';
-import { IconArrowDown, IconBookmark, IconChat, IconFile, IconFolder, IconGlobe, IconLock, IconQuote, IconSidebar, IconSparkle, IconStop, IconTerminal, IconX } from './components/Icons';
+import { IconArrowDown, IconBookmark, IconChat, IconFile, IconFolder, IconGlobe, IconLock, IconQuote, IconSidebar, IconSparkle, IconStop, IconTerminal, IconX, IconGrip } from './components/Icons';
 import { ContextMenu, Dropdown } from './components/Menu';
 import { getLang, t } from './lib/i18n';
 
@@ -67,7 +67,11 @@ const emptySidebar = (): SidebarState => ({ groups: [], member: {}, order: {}, f
 const noBrowser: BrowserState = { open: false, url: '', title: '', loading: false, canBack: false, canForward: false };
 /** Сообщение, отправленное, пока Claude ещё отвечает: ждёт конца ответа (как очередь в десктопе). */
 /** Сообщение в очереди «пока Claude отвечает»; now — нажато «Отправить сейчас», ждёт склейки с соседними нажатиями */
-type Pending = { id: string; draft: Draft; now?: boolean };
+/**
+ * Сообщение в очереди «пока Claude отвечает». round — с него начинается следующий круг: оно и всё,
+ * что ниже, уйдёт только когда Claude ответит на сообщения выше (по кругу за ответ).
+ */
+type Pending = { id: string; draft: Draft; now?: boolean; round?: boolean };
 
 /** Команды, которые выполняет само приложение (остальные «/…» уходят в CLI). */
 const APP_COMMANDS = [
@@ -1324,7 +1328,7 @@ export function App() {
    */
   async function sendPending(sid: string, items: Pending[], overrides?: Partial<SendPayload>) {
     if (!config || !items.length) return;
-    setPending((prev) => ({ ...prev, [sid]: (prev[sid] ?? []).filter((p) => !items.some((i) => i.id === p.id)) }));
+    setPending((prev) => ({ ...prev, [sid]: (prev[sid] ?? []).filter((p) => !items.some((i) => i.id === p.id)).map((p, k) => (k === 0 && p.round ? { ...p, round: false } : p)) }));
     const merged: Draft = { text: items.map((i) => i.draft.text.trim()).filter(Boolean).join('\n\n'), images: items.flatMap((i) => i.draft.images) };
     const content = draftContent(merged);
     const info = sessions.find((x) => x.id === sid) ?? placeholders.current.get(sid);
@@ -1349,7 +1353,8 @@ export function App() {
     if ('queued' in r) queuedPayloads.current.set(localId, { payload, draft: merged });
     else if ('busy' in r) setDialog({ kind: 'busy', holders: r.busy, payload, local: localId, draft: merged });
     else if ('error' in r) {
-      updateView(sid, (v) => ({ ...v, messages: [...v.messages.filter((m) => m.uuid !== localId), { type: 'local-notice', text: r.error, tone: 'error' }] }));
+      // Не ушло: реплику убираем, текст — в поле; ход не начался — следующие круги очереди не должны ждать
+      updateView(sid, (v) => ({ ...v, turnStartedAt: 0, messages: [...v.messages.filter((m) => m.uuid !== localId), { type: 'local-notice', text: r.error, tone: 'error' }] }));
       setDrafts((prev) => ({ ...prev, [sid]: merged }));
     }
   }
@@ -1401,12 +1406,38 @@ export function App() {
   const flushing = useRef<Set<string>>(new Set());
   useEffect(() => {
     for (const [sid, items] of Object.entries(pending)) {
-      if (!items.length || live[sid]?.running || flushing.current.has(sid)) continue;
+      // Ход ещё идёт (или только что отправили предыдущий круг и он не начался) — ждём
+      if (!items.length || live[sid]?.running || views[sid]?.turnStartedAt || flushing.current.has(sid)) continue;
+      // Первый круг: от начала до следующего сообщения с пометкой «Отдельно»
+      const k = items.findIndex((p, i) => i > 0 && p.round);
+      const batch = k > 0 ? items.slice(0, k) : items;
       flushing.current.add(sid);
-      sendPending(sid, items).finally(() => flushing.current.delete(sid));
+      sendPending(sid, batch).finally(() => flushing.current.delete(sid));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [live, pending]);
+  }, [live, pending, views]);
+
+  /** Очередь: перетащить сообщение на место другого (до или после него). */
+  const dragPending = useRef<string | null>(null);
+  const [dropAt, setDropAt] = useState<{ id: string; after: boolean } | null>(null);
+  function movePending(sid: string, fromId: string, toId: string, after: boolean) {
+    setPending((prev) => {
+      const list = [...(prev[sid] ?? [])];
+      const from = list.findIndex((x) => x.id === fromId);
+      if (from < 0 || fromId === toId) return prev;
+      const [item] = list.splice(from, 1);
+      let to = list.findIndex((x) => x.id === toId);
+      if (to < 0) return prev;
+      if (after) to++;
+      list.splice(to, 0, item);
+      // Первому пометка круга не нужна
+      if (list[0]?.round) list[0] = { ...list[0], round: false };
+      return { ...prev, [sid]: list };
+    });
+  }
+  /** «Отдельно»: с этого сообщения начинается следующий круг (и обратно). */
+  const toggleRound = (sid: string, id: string) =>
+    setPending((prev) => ({ ...prev, [sid]: (prev[sid] ?? []).map((x) => (x.id === id ? { ...x, round: !x.round } : x)) }));
 
   /** «Не отправлять» сообщение из очереди: убрать реплику, вернуть текст в поле. */
   async function cancelQueued(item: QueueItem) {
@@ -2246,9 +2277,52 @@ export function App() {
                 ))}
                 {activePending.length > 0 && (
                   <div className="pending-list">
-                    {activePending.map((p) => (
-                      <div key={p.id} className="pending-item">
+                    {activePending.map((p, i) => (
+                      <Fragment key={p.id}>
+                      {/* С этого сообщения — следующий круг: уйдёт, когда Claude ответит на сообщения выше */}
+                      {i > 0 && p.round && (
+                        <div className="pending-round">{t('Круг {n} — уйдёт, когда Claude ответит на сообщения выше', { n: 1 + activePending.slice(1, i + 1).filter((x) => x.round).length })}</div>
+                      )}
+                      <div
+                        className={`pending-item ${dropAt?.id === p.id ? (dropAt.after ? 'drop-after' : 'drop-before') : ''}`}
+                        draggable={activePending.length > 1}
+                        onDragStart={(e) => {
+                          dragPending.current = p.id;
+                          e.dataTransfer.effectAllowed = 'move';
+                        }}
+                        onDragOver={(e) => {
+                          if (!dragPending.current) return;
+                          e.preventDefault();
+                          const r = e.currentTarget.getBoundingClientRect();
+                          const after = e.clientY > r.top + r.height / 2;
+                          if (dropAt?.id !== p.id || dropAt.after !== after) setDropAt({ id: p.id, after });
+                        }}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          if (dragPending.current && dropAt) movePending(activeId, dragPending.current, p.id, dropAt.after);
+                          dragPending.current = null;
+                          setDropAt(null);
+                        }}
+                        onDragEnd={() => {
+                          dragPending.current = null;
+                          setDropAt(null);
+                        }}
+                      >
+                        {activePending.length > 1 && (
+                          <span className="pending-grip" title={t('Перетащи, чтобы поменять порядок')}>
+                            <IconGrip size={14} />
+                          </span>
+                        )}
                         <span className="pending-text">{p.draft.text || t('Картинки: {n}', { n: p.draft.images.length })}</span>
+                        {i > 0 && (
+                          <button
+                            className={`btn small ghost ${p.round ? 'on' : ''}`}
+                            title={p.round ? t('Вернуть в один круг с сообщениями выше') : t('Отправить отдельным кругом: когда Claude ответит на сообщения выше')}
+                            onClick={() => toggleRound(activeId, p.id)}
+                          >
+                            {p.round ? t('Вместе') : t('Отдельно')}
+                          </button>
+                        )}
                         {/* Это сообщение — прямо сейчас (нажатые подряд в пределах секунды уйдут одним); остальные ждут конца ответа */}
                         <button className="btn small" disabled={p.now} title={t('Отправить это сообщение прямо сейчас, не дожидаясь конца ответа')} onClick={() => sendNow(activeId, p)}>
                           {p.now ? t('Отправляю…') : t('Отправить сейчас')}
@@ -2267,6 +2341,7 @@ export function App() {
                           <IconX size={13} />
                         </button>
                       </div>
+                      </Fragment>
                     ))}
                   </div>
                 )}

@@ -215,6 +215,17 @@ export const IconChat = (p: P) => (
     <path d="M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-8l-4 3v-3H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" />
   </Svg>
 );
+/** Ручка перетаскивания — шесть точек */
+export const IconGrip = (p: P) => (
+  <Svg {...p}>
+    <circle cx="9" cy="6" r="1" fill="currentColor" stroke="none" />
+    <circle cx="15" cy="6" r="1" fill="currentColor" stroke="none" />
+    <circle cx="9" cy="12" r="1" fill="currentColor" stroke="none" />
+    <circle cx="15" cy="12" r="1" fill="currentColor" stroke="none" />
+    <circle cx="9" cy="18" r="1" fill="currentColor" stroke="none" />
+    <circle cx="15" cy="18" r="1" fill="currentColor" stroke="none" />
+  </Svg>
+);
 /** Код — «</>» (переключатель «Чат | Code») */
 export const IconCode = (p: P) => (
   <Svg {...p}>

@@ -3782,3 +3782,36 @@ button.accounts-box .account-line {
   font-size: 13px;
   color: var(--text-3);
 }
+
+/* Очередь: ручка перетаскивания, место, куда встанет сообщение, разделитель кругов */
+.pending-item[draggable='true'] {
+  cursor: grab;
+}
+.pending-grip {
+  display: flex;
+  color: var(--text-3);
+  margin-left: -4px;
+}
+.pending-item.drop-before {
+  box-shadow: 0 -2px 0 var(--accent);
+}
+.pending-item.drop-after {
+  box-shadow: 0 2px 0 var(--accent);
+}
+.pending-item .btn.on {
+  background: var(--bg-active);
+}
+.pending-round {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+.pending-round::before,
+.pending-round::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}

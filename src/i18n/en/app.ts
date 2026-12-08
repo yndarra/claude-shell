@@ -209,6 +209,12 @@ const en: Record<string, string> = {
   'Проекты': 'Projects',
   'Аккаунт claude.ai — выбирается в боковой панели': 'claude.ai account — pick it in the sidebar',
   'Загружаю claude.ai… Первый раз войди в аккаунт — вход запомнится для этого аккаунта приложения.': 'Loading claude.ai… Sign in the first time — it is remembered for this app account.',
+  'Круг {n} — уйдёт, когда Claude ответит на сообщения выше': 'Round {n} — sent once Claude answers the messages above',
+  'Перетащи, чтобы поменять порядок': 'Drag to reorder',
+  'Вернуть в один круг с сообщениями выше': 'Put back into one round with the messages above',
+  'Отправить отдельным кругом: когда Claude ответит на сообщения выше': 'Send as a separate round: after Claude answers the messages above',
+  'Вместе': 'Together',
+  'Отдельно': 'Separately',
 };
 
 export default en;
