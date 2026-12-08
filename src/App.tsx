@@ -375,12 +375,13 @@ export function App() {
   }, []);
 
   const loadView = useCallback(
-    async (id: string) => {
+    /** exact — ровно как в файле (после отмотки: спрятанное не должно вернуться из ленты) */
+    async (id: string, exact = false) => {
       updateView(id, (v) => ({ ...v, loading: true }));
       const msgs = await window.api.loadSession(id);
       updateView(id, (v) => ({
         ...v,
-        messages: Array.isArray(msgs) ? keepUnwritten(msgs, v.messages) : [{ type: 'local-notice', text: t('Не удалось прочитать сессию: {error}', { error: String((msgs as any)?.error) }), tone: 'error' }],
+        messages: Array.isArray(msgs) ? (exact ? msgs : keepUnwritten(msgs, v.messages)) : [{ type: 'local-notice', text: t('Не удалось прочитать сессию: {error}', { error: String((msgs as any)?.error) }), tone: 'error' }],
         loaded: true,
         loading: false,
         loadedAt: Date.now(),
@@ -1183,18 +1184,28 @@ export function App() {
    * (следующий ответ пойдёт с этого места, текст сообщения вернётся в поле ввода),
    * файлы (правки Claude после него отменяются) или всё сразу.
    */
+  /** Короткая всплывающая подсказка (плашка внизу окна) на 4 секунды. */
+  const flash = (text: string) => {
+    setToast(text);
+    window.setTimeout(() => setToast((cur) => (cur === text ? '' : cur)), 4000);
+  };
+
   async function doRewind(uuid: string, parentUuid: string | null, mode: 'conversation' | 'files' | 'both', text: string) {
     if (!activeId || !active) return;
     if (live[activeId]?.running) return notice(t('Сначала останови ответ (Esc), потом отматывай'), 'error');
     const r: any = await window.api.rewind(sessionPayload(active), uuid, parentUuid, mode);
     if (r?.error) return notice(r.error, 'error');
     if (mode !== 'files') {
-      await loadView(activeId);
+      // Как Esc Esc в Claude Code: выбранное сообщение и всё после него исчезает из ленты, а его текст —
+      // в поле ввода. Перечитываем ровно как в файле: «защита незаписанных реплик» здесь вредна —
+      // она вернула бы спрятанные реплики этого запуска обратно (и казалось, что ничего не отмоталось)
+      await loadView(activeId, true);
       setDrafts((prev) => ({ ...prev, [activeId]: { text, images: [] } }));
     }
     const nFiles = r?.files?.filesChanged?.length;
+    // Не строкой в переписке, а всплывающей подсказкой на пару секунд — в ленте после отмотки ничего лишнего.
     // Каждый вариант — целой фразой (с числом файлов и без), чтобы перевод не склеивался из кусков
-    notice(
+    flash(
       mode === 'files'
         ? nFiles !== undefined
           ? t('Файлы откачены ({n})', { n: nFiles })
