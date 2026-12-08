@@ -215,6 +215,13 @@ export const IconChat = (p: P) => (
     <path d="M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-8l-4 3v-3H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" />
   </Svg>
 );
+/** Полоса сессии: вертикальная шкала с метками */
+export const IconRail = (p: P) => (
+  <Svg {...p}>
+    <path d="M15 4v16" />
+    <path d="M11 7h4M12 12h3M11 17h4" />
+  </Svg>
+);
 /** Ручка перетаскивания — шесть точек */
 export const IconGrip = (p: P) => (
   <Svg {...p}>

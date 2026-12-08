@@ -2,7 +2,6 @@
 // готовые цвета, готовые градиенты и свой градиент из двух цветов.
 import { useRef, useState } from 'react';
 import { t } from '../lib/i18n';
-import { IconUsers } from './Icons';
 
 const SOLID = ['#e5484d', '#f76b15', '#ffc53d', '#46a758', '#12a594', '#0090ff', '#8e4ec6', '#d6409f'];
 const GRADIENTS = [
@@ -14,9 +13,9 @@ const GRADIENTS = [
   'linear-gradient(135deg, #12a594, #0090ff)',
 ];
 
-/** Кружок цвета аккаунта (нет цвета — значок человечка, как раньше). */
+/** Кружок цвета аккаунта (цвет не выбран — ничего: значки у аккаунтов не нужны). */
 export function AccountDot({ color, size = 10 }: { color?: string; size?: number }) {
-  if (!color) return <IconUsers size={13} />;
+  if (!color) return null;
   return <span className="acc-dot" style={{ width: size, height: size, background: color }} />;
 }
 

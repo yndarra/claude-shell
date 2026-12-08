@@ -30,12 +30,13 @@ import { SideChat, quoteBlock } from './components/SideChat';
 import { FindBar } from './components/FindBar';
 import { ClaudeWeb } from './components/ClaudeWeb';
 import { SearchPalette } from './components/SearchPalette';
+import { SessionRail } from './components/SessionRail';
 import { AccountsDialog, BusyDialog, ConfirmDialog, Modal, RenameDialog } from './components/Dialogs';
 import { BrowserPanel } from './components/BrowserPanel';
 import { FilesPanel } from './components/FilesPanel';
 import { TerminalPanel } from './components/TerminalPanel';
 import { TasksPage } from './components/TasksDialog';
-import { IconArrowDown, IconBookmark, IconChat, IconFile, IconFolder, IconGlobe, IconLock, IconQuote, IconSidebar, IconSparkle, IconStop, IconTerminal, IconX, IconGrip } from './components/Icons';
+import { IconArrowDown, IconBookmark, IconChat, IconFile, IconFolder, IconGlobe, IconLock, IconQuote, IconSidebar, IconSparkle, IconStop, IconTerminal, IconX, IconGrip, IconRail } from './components/Icons';
 import { ContextMenu, Dropdown } from './components/Menu';
 import { getLang, t } from './lib/i18n';
 
@@ -301,6 +302,9 @@ export function App() {
   const [page, setPage] = useState<null | 'tasks'>(null);
   // Окно поиска (Ctrl+K): null — закрыто, строка — с каким текстом открыть
   const [palette, setPalette] = useState<string | null>(null);
+  // Полоса сессии справа от ленты (Show session rail в десктопе) — запоминается
+  const [rail, setRail] = useState<boolean>(() => readStored('session-rail', false));
+  useEffect(() => writeStored('session-rail', rail), [rail]);
   const [chatAccount, setChatAccount] = useState<string>(() => readStored('chat-account', ''));
   const [webState, setWebState] = useState<ClaudeWebState | null>(null);
   useEffect(() => writeStored('ui-mode', viewMode), [viewMode]);
@@ -2097,6 +2101,12 @@ export function App() {
               </button>
             </span>
           )}
+          {/* Полоса сессии: шкала твоих сообщений у правого края ленты */}
+          {activeId && (
+            <button className={`icon-btn no-drag ${rail ? 'on' : ''}`} title={rail ? t('Скрыть полосу сессии') : t('Показать полосу сессии: твои сообщения на шкале у края ленты')} onClick={() => setRail(!rail)}>
+              <IconRail size={16} />
+            </button>
+          )}
           {/* Сессию держит другая программа — забрать её сюда (закрыть там) */}
           {active && !activeLive?.alive && heldBy?.length ? (
             <span className="head-live no-drag">
@@ -2198,6 +2208,7 @@ export function App() {
         )}
         {activeId ? (
           <>
+            {rail && viewMode === 'code' && !page && <SessionRail scrollEl={scrollRef.current} contentKey={visibleItems} onJump={() => setStick(false)} />}
             <div
               className={`scroll ${atBottom ? '' : 'free'}`}
               ref={scrollRef}

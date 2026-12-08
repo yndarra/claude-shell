@@ -229,6 +229,8 @@ const en: Record<string, string> = {
   'Действия': 'Actions',
   'Написать': 'Compose',
   'Поиск по сессиям и переписке (Ctrl+K)': 'Search sessions and conversations (Ctrl+K)',
+  'Скрыть полосу сессии': 'Hide session rail',
+  'Показать полосу сессии: твои сообщения на шкале у края ленты': 'Show session rail: your messages on a strip along the edge',
 };
 
 export default en;

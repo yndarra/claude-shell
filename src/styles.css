@@ -3594,9 +3594,9 @@ button.accounts-box .account-line {
 .sidebar-top > :not(.app-name) {
   flex-shrink: 0;
 }
-/* Иконки «Чат | Code»: 15 px в кнопке 25×21 — поля по 5 и 3 px, целые: иконка ровно по середине */
+/* Иконки «Чат | Code»: 15 px в кнопке 23×21 — поля по 4 и 3 px, целые: иконка ровно по середине */
 .mode-switch .seg-btn {
-  width: 25px;
+  width: 23px;
   height: 21px;
   padding: 0;
   display: grid;
@@ -3659,9 +3659,13 @@ button.accounts-box .account-line {
   text-align: left;
   font-size: 12px;
 }
-/* Кнопки модулей в шапке — поуже: название «Claude Shell» помещается целиком */
+/* Кнопки модулей в шапке — поуже (название «Claude Shell» помещается целиком) и с зазором
+   до переключателя «Чат | Code», чтобы не липли к нему */
 .sidebar-top .head-extra {
-  width: 26px;
+  width: 24px;
+}
+.sidebar-top .mode-switch {
+  margin-left: 8px;
 }
 
 /* ───────── Всплывающее появляется плавно: окна, меню, карточки, подсказки ─────────
@@ -4035,4 +4039,51 @@ button.accounts-box .account-line {
   border: 1px solid var(--border);
   border-radius: 6px;
   background: none;
+}
+
+/* ───────── Полоса сессии (Show session rail) ───────── */
+.session-rail {
+  position: fixed;
+  width: 12px;
+  z-index: 50;
+}
+.rail-vp {
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  min-height: 6px;
+  border-radius: 4px;
+  background: var(--bg-active);
+}
+.rail-mark {
+  position: absolute;
+  left: 0;
+  width: 12px;
+  height: 3px;
+  margin-top: -1px;
+  padding: 0;
+  border: none;
+  border-radius: 2px;
+  background: var(--text-3);
+  cursor: pointer;
+}
+.rail-mark:hover {
+  background: var(--accent);
+  height: 4px;
+}
+.rail-tip {
+  position: absolute;
+  right: 18px;
+  transform: translateY(-50%);
+  width: max-content;
+  max-width: 320px;
+  padding: 6px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--bg-menu);
+  box-shadow: var(--shadow);
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--text-2);
+  pointer-events: none;
 }
