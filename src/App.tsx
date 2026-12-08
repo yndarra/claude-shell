@@ -31,6 +31,7 @@ import { FindBar } from './components/FindBar';
 import { ClaudeWeb } from './components/ClaudeWeb';
 import { SearchPalette } from './components/SearchPalette';
 import { SessionRail } from './components/SessionRail';
+import { PluginsPage } from './components/PluginsPage';
 import { AccountsDialog, BusyDialog, ConfirmDialog, Modal, RenameDialog } from './components/Dialogs';
 import { BrowserPanel } from './components/BrowserPanel';
 import { FilesPanel } from './components/FilesPanel';
@@ -299,7 +300,7 @@ export function App() {
   // «chat» — claude.ai прямо в окне (чаты, артефакты, проекты) под аккаунтом chatAccount
   const [viewMode, setViewMode] = useState<'code' | 'chat'>(() => readStored('ui-mode', 'code'));
   // Страница на месте ленты (в режиме «Code»): задачи по расписанию; null — сессия
-  const [page, setPage] = useState<null | 'tasks'>(null);
+  const [page, setPage] = useState<null | 'tasks' | 'plugins'>(null);
   // Окно поиска (Ctrl+K): null — закрыто, строка — с каким текстом открыть
   const [palette, setPalette] = useState<string | null>(null);
   // Полоса сессии справа от ленты (Show session rail в десктопе) — запоминается
@@ -1974,6 +1975,11 @@ export function App() {
           newDraft={hasDraft(drafts[NEW])}
           tasksOpen={viewMode === 'code' && page === 'tasks'}
           onSearch={() => setPalette('')}
+          onPlugins={() => {
+            setViewMode('code');
+            setPage('plugins');
+          }}
+          pluginsOpen={viewMode === 'code' && page === 'plugins'}
           queued={queuedIds}
           limitHit={limitHit}
           autoPending={new Set(Object.keys(autoPending))}
@@ -2069,6 +2075,7 @@ export function App() {
           onChanged={reloadConfig}
         />
       )}
+      {viewMode === 'code' && page === 'plugins' && <PluginsPage sidebarOpen={sidebarOpen} onShowSidebar={() => setSidebarOpen(true)} />}
       {/* Режим «Чат» или страница задач — лента и панели спрятаны, но не разобраны: вернёшься — всё на месте */}
       <main className="main" style={viewMode === 'chat' || page ? { display: 'none' } : undefined}>
         <header className="main-head drag">

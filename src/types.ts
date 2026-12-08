@@ -173,6 +173,27 @@ export type SearchHit = {
 };
 export type SearchResult = { hits: SearchHit[]; ms: number; cancelled?: boolean };
 /** Кнопка в шапке боковой панели от необязательного модуля (electron/extras) */
+/** Страница «Плагины» */
+export type PluginInfo = {
+  key: string;
+  name: string;
+  marketplace: string;
+  description: string;
+  category: string;
+  author: string;
+  homepage: string;
+  installs: number;
+  updated: number;
+  parts: { skills: number; commands: number; agents: number; hooks: number; mcp: number };
+};
+export type PluginsData = {
+  installed: { key: string; name: string; marketplace: string; version: string; installedAt: number; description: string; enabled: boolean }[];
+  marketplaces: { name: string; count: number; repo: string; official: boolean }[];
+  catalog: PluginInfo[];
+  directory: { name: string; summary: string; publisher: string; repo: string; reviewed: boolean }[];
+  skills: { name: string; description: string; source: string }[];
+  connectors: { name: string; type: string; target: string }[];
+};
 export type HeaderButton = { id: string; title: string | { ru: string; en: string }; svg?: string; /** Свой значок программы (data URL) — вместо svg */ image?: string };
 export type BrowserState = { open: boolean; url: string; title: string; loading: boolean; canBack: boolean; canForward: boolean };
 /** Режим «Чат»: состояние встроенного claude.ai */
@@ -351,6 +372,9 @@ export type Api = {
   webHide(): Promise<unknown>;
   webBounds(b: { x: number; y: number; width: number; height: number }): Promise<unknown>;
   webCmd(c: 'back' | 'forward' | 'reload'): Promise<unknown>;
+  /** Страница «Плагины»: установленные, каталоги, справочник, навыки, коннекторы */
+  plugins(): Promise<PluginsData | { error: string }>;
+  pluginCmd(action: 'install' | 'uninstall' | 'enable' | 'disable' | 'marketplace-add' | 'marketplace-remove', arg: string): Promise<{ ok: true; output: string } | { error: string }>;
   browserCmd(cmd: 'back' | 'forward' | 'reload' | 'external'): Promise<unknown>;
   artifacts(): Promise<Artifact[]>;
   openPath(cwd: string, target: string): Promise<unknown>;

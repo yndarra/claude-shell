@@ -21,7 +21,7 @@ import { ContextMenu, type ContextAction } from './Menu';
 import { CHAT_LINKS } from './ClaudeWeb';
 import { AccountDot } from './AccountColor';
 import { LimitRings } from './Limits';
-import { IconArchive, IconChat, IconCode, IconChevronRight, IconClock, IconFolderPlus, IconLock, IconPlus, IconSearch, IconSidebar, IconUsers, IconWarn, IconX } from './Icons';
+import { IconArchive, IconChat, IconCode, IconChevronRight, IconClock, IconFolderPlus, IconLock, IconPlus, IconSearch, IconSidebar, IconUsers, IconWarn, IconX, IconPuzzle } from './Icons';
 
 type Status = 'waiting' | 'running' | 'queued' | 'auto' | UnseenKind | 'scheduled' | 'draft' | '';
 
@@ -77,6 +77,9 @@ export type SidebarProps = {
   tasksOpen: boolean;
   /** Открыть окно поиска (Ctrl+K) */
   onSearch: () => void;
+  /** Страница «Плагины» */
+  onPlugins: () => void;
+  pluginsOpen: boolean;
   /** Режим окна: «code» — сессии Claude Code, «chat» — claude.ai в окне */
   mode: 'code' | 'chat';
   onMode: (m: 'code' | 'chat') => void;
@@ -991,7 +994,7 @@ export function Sidebar(props: SidebarProps) {
         </div>
       ) : (
       <>
-      <button className={`new-session ${props.activeId || props.tasksOpen ? '' : 'active'}`} onClick={props.onNew} title={t('Новая сессия (Ctrl+N)')}>
+      <button className={`new-session ${props.activeId || props.tasksOpen || props.pluginsOpen ? '' : 'active'}`} onClick={props.onNew} title={t('Новая сессия (Ctrl+N)')}>
         <IconPlus size={16} />
         <span>{t('Новая сессия')}</span>
         {/* В поле новой сессии что-то написано — та же отметка черновика, что у сессий */}
@@ -1010,6 +1013,9 @@ export function Sidebar(props: SidebarProps) {
         </button>
         <button className={`icon-btn ${props.tasksOpen ? 'on' : ''}`} title={t('Задачи по расписанию')} onClick={props.onTasks}>
           <IconClock size={16} />
+        </button>
+        <button className={`icon-btn ${props.pluginsOpen ? 'on' : ''}`} title={t('Плагины')} onClick={props.onPlugins}>
+          <IconPuzzle size={16} />
         </button>
       </div>
 

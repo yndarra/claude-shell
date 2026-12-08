@@ -86,6 +86,8 @@ contextBridge.exposeInMainWorld('api', {
   webHide: () => invoke('cs:web-hide'),
   webBounds: (b) => invoke('cs:web-bounds', b),
   webCmd: (c) => invoke('cs:web-cmd', c),
+  plugins: () => invoke('cs:plugins'),
+  pluginCmd: (action, arg) => invoke('cs:plugin-cmd', action, arg),
   browserCmd: (cmd) => invoke('cs:browser-cmd', cmd),
   artifacts: () => invoke('cs:artifacts'),
 

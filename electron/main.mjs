@@ -8,6 +8,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { APP_DIR, HOME, INSTALLED_EXE, APP_USER_MODEL_ID, CLI_EXE, buildChildEnv } from './env.mjs';
 import { searchSessionsText, findUserRecord } from './search.mjs';
 import { ClaudeWebPane } from './claudeweb.mjs';
+import { readPlugins, pluginCommand } from './plugins.mjs';
 import { query } from '@anthropic-ai/claude-agent-sdk';
 import {
   loadConfig,
@@ -697,6 +698,13 @@ handle('cs:web-show', (accountId, url) => web.show(accountId, url));
 handle('cs:web-hide', () => web.hide());
 handle('cs:web-bounds', (b) => web.setBounds(b));
 handle('cs:web-cmd', (c) => web.cmd(c));
+// Страница «Плагины»: всё с диска (кэши Claude Code); действия — официальным CLI
+handle('cs:plugins', () => readPlugins(HOME));
+handle('cs:plugin-cmd', async (action, arg) => {
+  const r = await pluginCommand(CLI_EXE, action, arg, process.env);
+  log(`plugin ${action} ${arg}: ${'error' in r ? 'error' : 'ok'}`);
+  return r;
+});
 handle('cs:browser-nav', (url) => pane.navigate(url));
 handle('cs:browser-cmd', (cmd) => {
   const wc = pane.view?.webContents;

@@ -215,6 +215,12 @@ export const IconChat = (p: P) => (
     <path d="M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-8l-4 3v-3H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" />
   </Svg>
 );
+/** Пазл — плагины */
+export const IconPuzzle = (p: P) => (
+  <Svg {...p}>
+    <path d="M10 4.5a2 2 0 0 1 4 0V6h3a1 1 0 0 1 1 1v3h-1.5a2 2 0 0 0 0 4H18v3a1 1 0 0 1-1 1h-3v-1.5a2 2 0 0 0-4 0V18H7a1 1 0 0 1-1-1v-3h1.5a2 2 0 0 0 0-4H6V7a1 1 0 0 1 1-1h3z" />
+  </Svg>
+);
 /** Полоса сессии: вертикальная шкала с метками */
 export const IconRail = (p: P) => (
   <Svg {...p}>
