@@ -33,7 +33,7 @@ import { AccountsDialog, BusyDialog, ConfirmDialog, Modal, RenameDialog } from '
 import { BrowserPanel } from './components/BrowserPanel';
 import { FilesPanel } from './components/FilesPanel';
 import { TerminalPanel } from './components/TerminalPanel';
-import { TasksDialog } from './components/TasksDialog';
+import { TasksPage } from './components/TasksDialog';
 import { IconArrowDown, IconBookmark, IconChat, IconFile, IconFolder, IconGlobe, IconLock, IconQuote, IconSidebar, IconSparkle, IconStop, IconTerminal, IconX } from './components/Icons';
 import { ContextMenu, Dropdown } from './components/Menu';
 import { getLang, t } from './lib/i18n';
@@ -57,7 +57,6 @@ type DialogState =
   | { kind: 'delete'; session: SessionInfo }
   | { kind: 'group-new'; sessionId?: string }
   | { kind: 'group-rename'; group: SidebarGroup }
-  | { kind: 'tasks' }
   | { kind: 'rewind' }
   | { kind: 'busy'; holders: Holder[]; payload: SendPayload; local: string; draft?: Draft };
 
@@ -293,6 +292,8 @@ export function App() {
   // Режим окна, как переключатель «Chat / Code» в десктопе: «code» — сессии Claude Code,
   // «chat» — claude.ai прямо в окне (чаты, артефакты, проекты) под аккаунтом chatAccount
   const [viewMode, setViewMode] = useState<'code' | 'chat'>(() => readStored('ui-mode', 'code'));
+  // Страница на месте ленты (в режиме «Code»): задачи по расписанию; null — сессия
+  const [page, setPage] = useState<null | 'tasks'>(null);
   const [chatAccount, setChatAccount] = useState<string>(() => readStored('chat-account', ''));
   const [webState, setWebState] = useState<ClaudeWebState | null>(null);
   useEffect(() => writeStored('ui-mode', viewMode), [viewMode]);
@@ -657,6 +658,7 @@ export function App() {
   // ───────────── Действия ─────────────
 
   function selectSession(id: string, adopt = false) {
+    setPage(null);
     setActiveId(id);
     window.api.setActive(id, adopt);
     clearUnseen(id);
@@ -766,6 +768,7 @@ export function App() {
   }, [activeId, sessions]);
 
   const newSession = useCallback(() => {
+    setPage(null);
     setActiveId(null);
     window.api.setActive(null);
   }, []);
@@ -1690,9 +1693,10 @@ export function App() {
       window.api.webShow(chatAcc);
     } else {
       window.api.webHide();
-      window.api.browserSuspend(false);
+      // Страница задач на месте ленты — браузер справа тоже прячем (нативный вид рисуется поверх)
+      window.api.browserSuspend(!!page);
     }
-  }, [viewMode, chatAcc]);
+  }, [viewMode, chatAcc, page]);
   /** Открыть страницу claude.ai (новый чат, артефакты …) — в режиме «Чат». */
   const openChat = (path?: string) => {
     setViewMode('chat');
@@ -1926,6 +1930,7 @@ export function App() {
           unseen={sidebarUnseen}
           drafts={new Set(Object.keys(drafts).filter((k) => hasDraft(drafts[k])))}
           newDraft={hasDraft(drafts[NEW])}
+          tasksOpen={viewMode === 'code' && page === 'tasks'}
           queued={queuedIds}
           limitHit={limitHit}
           autoPending={new Set(Object.keys(autoPending))}
@@ -1988,7 +1993,11 @@ export function App() {
             setToast(r?.error ? r.error : t('Из десктопа: групп {groups}, сессий в группах {sessions}, закреплённых {pinned}', { groups: r.groups, sessions: r.sessions, pinned: r.pinned }));
             window.setTimeout(() => setToast(''), 5000);
           }}
-          onTasks={() => setDialog({ kind: 'tasks' })}
+          onTasks={() => {
+            // Задачи — страница на месте ленты (как Scheduled в десктопе)
+            setViewMode('code');
+            setPage('tasks');
+          }}
           onAccounts={() => setDialog({ kind: 'accounts' })}
           onRefreshLimits={refreshLimits}
           onLogin={openLogin}
@@ -2005,8 +2014,20 @@ export function App() {
           onNav={(path) => openChat(path)}
         />
       )}
-      {/* Режим «Чат» — лента и панели спрятаны, но не разобраны: вернёшься — всё на месте */}
-      <main className="main" style={viewMode === 'chat' ? { display: 'none' } : undefined}>
+      {viewMode === 'code' && page === 'tasks' && (
+        <TasksPage
+          tasks={config.tasks ?? []}
+          accounts={accounts}
+          models={config.models ?? []}
+          defaultCwd={active?.cwd || config.lastCwd}
+          defaultAccountId={config.defaultAccountId}
+          sidebarOpen={sidebarOpen}
+          onShowSidebar={() => setSidebarOpen(true)}
+          onChanged={reloadConfig}
+        />
+      )}
+      {/* Режим «Чат» или страница задач — лента и панели спрятаны, но не разобраны: вернёшься — всё на месте */}
+      <main className="main" style={viewMode === 'chat' || page ? { display: 'none' } : undefined}>
         <header className="main-head drag">
           {!sidebarOpen && (
             <button className="icon-btn no-drag" title={t('Показать панель (Ctrl+B)')} onClick={() => setSidebarOpen(true)}>
@@ -2268,12 +2289,12 @@ export function App() {
         )}
       </main>
 
-      {viewMode === 'code' && browser.open && <BrowserPanel state={browser} layoutKey={`${sidebarOpen}`} onClose={() => window.api.browserOpen(false)} />}
-      {viewMode === 'code' && !browser.open && panel === 'terminal' && (
+      {viewMode === 'code' && !page && browser.open && <BrowserPanel state={browser} layoutKey={`${sidebarOpen}`} onClose={() => window.api.browserOpen(false)} />}
+      {viewMode === 'code' && !page && !browser.open && panel === 'terminal' && (
         <TerminalPanel id={activeId ?? 'new'} cwd={active?.cwd || activeLive?.cwd || newCwd || config.lastCwd} onClose={() => setPanel(null)} />
       )}
-      {viewMode === 'code' && !browser.open && panel === 'files' && active && <FilesPanel cwd={active.cwd} messages={view?.messages ?? []} onClose={() => setPanel(null)} />}
-      {viewMode === 'code' && !browser.open && panel === 'side' && sideChat && (
+      {viewMode === 'code' && !page && !browser.open && panel === 'files' && active && <FilesPanel cwd={active.cwd} messages={view?.messages ?? []} onClose={() => setPanel(null)} />}
+      {viewMode === 'code' && !page && !browser.open && panel === 'side' && sideChat && (
         <SideChat
           key={sideChat.id}
           sessionId={sideChat.id}
@@ -2386,16 +2407,6 @@ export function App() {
             const r = await realUuid(it.uuid!, it.parentUuid ?? null, it.text);
             if (r) doRewind(r.uuid, r.parentUuid, mode, it.text);
           }}
-        />
-      )}
-      {dialog?.kind === 'tasks' && (
-        <TasksDialog
-          tasks={config.tasks ?? []}
-          accounts={accounts}
-          defaultCwd={active?.cwd || config.lastCwd}
-          defaultAccountId={config.defaultAccountId}
-          onClose={() => setDialog(null)}
-          onChanged={reloadConfig}
         />
       )}
       {dialog?.kind === 'delete' && (

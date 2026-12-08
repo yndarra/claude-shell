@@ -3709,3 +3709,76 @@ button.accounts-box .account-line {
     animation: none;
   }
 }
+
+/* ───────── Страница «Задачи по расписанию» (как Scheduled в десктопе) ───────── */
+.tasks-page {
+  display: flex;
+  flex-direction: column;
+}
+.tasks-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 18px 0 32px;
+}
+.tasks-new {
+  margin-right: 140px; /* место под системные кнопки окна */
+}
+.tasks-sep {
+  height: 1px;
+  margin: 26px 0 22px;
+  background: var(--border);
+}
+.tpl-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 6px 28px;
+}
+.tpl-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 12px 10px;
+  border: none;
+  border-radius: 12px;
+  background: none;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+}
+.tpl-card:hover {
+  background: var(--bg-hover);
+}
+.tpl-icon {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: var(--bg-elev);
+  color: var(--text-2);
+}
+.tpl-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.tpl-name {
+  font-size: 14.5px;
+  color: var(--text);
+}
+.tpl-desc {
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--text-3);
+}
+.tpl-when {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--text-3);
+}

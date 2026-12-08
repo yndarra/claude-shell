@@ -72,6 +72,8 @@ export type SidebarProps = {
   onCollapse: () => void;
   /** На странице новой сессии есть черновик */
   newDraft: boolean;
+  /** Открыта страница «Задачи по расписанию» (кнопка с часами подсвечена) */
+  tasksOpen: boolean;
   /** Режим окна: «code» — сессии Claude Code, «chat» — claude.ai в окне */
   mode: 'code' | 'chat';
   onMode: (m: 'code' | 'chat') => void;
@@ -983,7 +985,7 @@ export function Sidebar(props: SidebarProps) {
         </div>
       ) : (
       <>
-      <button className={`new-session ${props.activeId ? '' : 'active'}`} onClick={props.onNew} title={t('Новая сессия (Ctrl+N)')}>
+      <button className={`new-session ${props.activeId || props.tasksOpen ? '' : 'active'}`} onClick={props.onNew} title={t('Новая сессия (Ctrl+N)')}>
         <IconPlus size={16} />
         <span>{t('Новая сессия')}</span>
         {/* В поле новой сессии что-то написано — та же отметка черновика, что у сессий */}
@@ -1009,7 +1011,7 @@ export function Sidebar(props: SidebarProps) {
         <button className="icon-btn" title={t('Новая группа')} onClick={() => props.onNewGroup()}>
           <IconFolderPlus size={16} />
         </button>
-        <button className="icon-btn" title={t('Задачи по расписанию')} onClick={props.onTasks}>
+        <button className={`icon-btn ${props.tasksOpen ? 'on' : ''}`} title={t('Задачи по расписанию')} onClick={props.onTasks}>
           <IconClock size={16} />
         </button>
       </div>
