@@ -74,6 +74,8 @@ export type SidebarProps = {
   newDraft: boolean;
   /** Открыта страница «Задачи по расписанию» (кнопка с часами подсвечена) */
   tasksOpen: boolean;
+  /** Открыть окно поиска (Ctrl+K) */
+  onSearch: () => void;
   /** Режим окна: «code» — сессии Claude Code, «chat» — claude.ai в окне */
   mode: 'code' | 'chat';
   onMode: (m: 'code' | 'chat') => void;
@@ -993,21 +995,12 @@ export function Sidebar(props: SidebarProps) {
       </button>
 
       <div className="search-row">
-        <div className="search">
+        {/* Поиск — окном (Ctrl+K), как в десктопе: по названиям и по тексту всех сессий */}
+        <button className="search search-btn" onClick={props.onSearch} title={t('Поиск по сессиям и переписке (Ctrl+K)')}>
           <IconSearch size={14} />
-          <input
-            placeholder={t('Поиск сессий')}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => e.key === 'Escape' && setQuery('')}
-          />
-          {/* Что-то введено — крестик справа очищает поле (и Esc тоже) */}
-          {query && (
-            <button className="search-clear" title={t('Очистить поиск (Esc)')} onClick={() => setQuery('')}>
-              <IconX size={12} />
-            </button>
-          )}
-        </div>
+          <span className="search-label">{t('Поиск')}</span>
+          <kbd>Ctrl+K</kbd>
+        </button>
         <button className="icon-btn" title={t('Новая группа')} onClick={() => props.onNewGroup()}>
           <IconFolderPlus size={16} />
         </button>
@@ -1204,7 +1197,7 @@ function ordered(list: SessionInfo[], manual: string[] | undefined, cmp: (a: Ses
 }
 
 /** Текст фрагмента с подсвеченными вхождениями запроса (без учёта регистра). */
-function Marked({ text, q }: { text: string; q: string }) {
+export function Marked({ text, q }: { text: string; q: string }) {
   const parts: React.ReactNode[] = [];
   const low = text.toLowerCase();
   const needle = q.toLowerCase();
@@ -1220,7 +1213,7 @@ function Marked({ text, q }: { text: string; q: string }) {
 }
 
 /** Где нашлось «глубже» — подпись перед фрагментом. */
-function deepLabel(where: string) {
+export function deepLabel(where: string) {
   if (where === 'thinking') return t('Размышления');
   if (where === 'agent') return t('Субагент');
   if (where === 'tool') return t('Инструменты');

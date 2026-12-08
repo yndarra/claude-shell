@@ -215,6 +215,20 @@ const en: Record<string, string> = {
   'Отправить отдельным кругом: когда Claude ответит на сообщения выше': 'Send as a separate round: after Claude answers the messages above',
   'Вместе': 'Together',
   'Отдельно': 'Separately',
+  'Всё': 'All',
+  'Названия': 'Titles',
+  'Переписка': 'Conversation',
+  'Команды и вывод': 'Commands & output',
+  'Поиск по сессиям и переписке': 'Search sessions and conversations',
+  'Эта папка': 'This folder',
+  'Закреплённые': 'Pinned',
+  'Ещё совпадений: {n}': 'More matches: {n}',
+  'Сессий нет': 'No sessions',
+  'Тип': 'Type',
+  'Фильтры': 'Filters',
+  'Действия': 'Actions',
+  'Написать': 'Compose',
+  'Поиск по сессиям и переписке (Ctrl+K)': 'Search sessions and conversations (Ctrl+K)',
 };
 
 export default en;

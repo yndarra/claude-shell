@@ -253,6 +253,7 @@ export type ShellEvent =
   | { kind: 'focus' }
   | { kind: 'browser'; state: BrowserState }
   | { kind: 'claude-web'; state: ClaudeWebState }
+  | { kind: 'search-progress'; reqId: number; hits: SearchHit[] }
   | { kind: 'auto-continue'; pending: Record<string, AutoPending> }
   | { kind: 'injected'; sessionId: string; localId: string; content: string; reason: string; isNew?: boolean; cwd?: string; title?: string }
   | { kind: 'update-ready'; restart: boolean; ui: boolean }
@@ -280,7 +281,8 @@ export type Api = {
   /** Закрыть чужие процессы сессии (десктоп, терминал), чтобы продолжить её здесь */
   takeOver(id: string): Promise<{ closed: Holder[]; left: Holder[] } | { error: string }>;
   /** Поиск по тексту всех сессий */
-  searchText(query: string): Promise<SearchResult | { error: string }>;
+  /** reqId — его несут события search-progress (результаты по ходу поиска) */
+  searchText(query: string, reqId?: number): Promise<SearchResult | { error: string }>;
   /** Настоящий uuid реплики по её тексту (для только что отправленной «local-…») */
   resolveUser(id: string, text: string): Promise<{ uuid: string; parentUuid: string | null } | null | { error: string }>;
   /** Нажата кнопка модуля в шапке */

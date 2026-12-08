@@ -29,6 +29,7 @@ import { PermissionCard } from './components/PermissionCard';
 import { SideChat, quoteBlock } from './components/SideChat';
 import { FindBar } from './components/FindBar';
 import { ClaudeWeb } from './components/ClaudeWeb';
+import { SearchPalette } from './components/SearchPalette';
 import { AccountsDialog, BusyDialog, ConfirmDialog, Modal, RenameDialog } from './components/Dialogs';
 import { BrowserPanel } from './components/BrowserPanel';
 import { FilesPanel } from './components/FilesPanel';
@@ -298,6 +299,8 @@ export function App() {
   const [viewMode, setViewMode] = useState<'code' | 'chat'>(() => readStored('ui-mode', 'code'));
   // Страница на месте ленты (в режиме «Code»): задачи по расписанию; null — сессия
   const [page, setPage] = useState<null | 'tasks'>(null);
+  // Окно поиска (Ctrl+K): null — закрыто, строка — с каким текстом открыть
+  const [palette, setPalette] = useState<string | null>(null);
   const [chatAccount, setChatAccount] = useState<string>(() => readStored('chat-account', ''));
   const [webState, setWebState] = useState<ClaudeWebState | null>(null);
   useEffect(() => writeStored('ui-mode', viewMode), [viewMode]);
@@ -814,6 +817,10 @@ export function App() {
         e.preventDefault();
         setFindOpen(true);
         document.querySelector<HTMLInputElement>('.find-bar input')?.select();
+      } else if (e.ctrlKey && !e.shiftKey && e.code === 'KeyK') {
+        // Ctrl+K — окно поиска (по коду клавиши: работает и в русской раскладке)
+        e.preventDefault();
+        setPalette('');
       } else if (e.ctrlKey && e.key.toLowerCase() === 'n') {
         e.preventDefault();
         newSession();
@@ -1962,6 +1969,7 @@ export function App() {
           drafts={new Set(Object.keys(drafts).filter((k) => hasDraft(drafts[k])))}
           newDraft={hasDraft(drafts[NEW])}
           tasksOpen={viewMode === 'code' && page === 'tasks'}
+          onSearch={() => setPalette('')}
           queued={queuedIds}
           limitHit={limitHit}
           autoPending={new Set(Object.keys(autoPending))}
@@ -2506,6 +2514,44 @@ export function App() {
             if (id === activeId) newSession();
             reloadSessions();
           }}
+        />
+      )}
+      {palette !== null && (
+        <SearchPalette
+          sessions={sessions}
+          pinned={config.sidebar?.pinned ?? []}
+          cwd={active?.cwd || config.lastCwd}
+          initialQuery={palette}
+          onOpen={(id, q, uuid) => {
+            setViewMode('code');
+            if (q) openFound(id, q, uuid);
+            else selectSession(id);
+          }}
+          onCompose={(text) => {
+            // Tab — новая сессия с этим текстом в поле ввода
+            setViewMode('code');
+            newSession();
+            setDrafts((prev) => ({ ...prev, [NEW]: { text, images: [] } }));
+          }}
+          onPin={(id) => {
+            const sb = config.sidebar ?? emptySidebar();
+            const pinned = sb.pinned ?? [];
+            saveSidebar({ ...sb, pinned: pinned.includes(id) ? pinned.filter((x) => x !== id) : [...pinned, id] });
+          }}
+          onRename={(s) => setDialog({ kind: 'rename', session: s })}
+          onFork={async (s) => {
+            const r: any = await window.api.forkSession(s.id);
+            if (r?.id) {
+              await reloadSessions();
+              selectSession(r.id);
+            }
+          }}
+          onArchive={async (s, archived) => {
+            await window.api.archiveSession(s.id, archived);
+            if (archived && s.id === activeId) newSession();
+            reloadSessions();
+          }}
+          onClose={() => setPalette(null)}
         />
       )}
       {editMenu && (

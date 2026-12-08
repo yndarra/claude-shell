@@ -557,14 +557,30 @@ handle('cs:resolve-user', async (sessionId, text) => {
   return findUserRecord({ rgExe: CLI_EXE, file, text: String(text ?? '') });
 });
 
-handle('cs:search-text', async (q) => {
+handle('cs:search-text', async (q, reqId) => {
   if (searchToken) {
     searchToken.killed = true;
     searchToken.kill?.();
   }
   const token = (searchToken = { killed: false });
+  // Результаты по ходу поиска — окну пачками раз в 150 мс (не на каждый файл)
+  /** @type {Map<string, any>} */
+  const batch = new Map();
+  let timer = /** @type {NodeJS.Timeout | null} */ (null);
+  const flush = () => {
+    timer = null;
+    if (!batch.size || token.killed) return;
+    emit({ kind: 'search-progress', reqId, hits: [...batch.values()] });
+    batch.clear();
+  };
+  const onHit = (h) => {
+    batch.set(h.sessionId, { ...h, dialog: [...h.dialog] });
+    if (!timer) timer = setTimeout(flush, 150);
+  };
   try {
-    const r = await searchSessionsText({ query: String(q ?? ''), rgExe: CLI_EXE, projectsDir: PROJECTS_DIR, token });
+    const r = await searchSessionsText({ query: String(q ?? ''), rgExe: CLI_EXE, projectsDir: PROJECTS_DIR, token, onHit });
+    if (timer) clearTimeout(timer);
+    flush();
     log(`search «${String(q).slice(0, 40)}»: ${r.hits.length} sessions, ${r.ms} ms${r.cancelled ? ' (cancelled)' : ''}`);
     return r;
   } finally {

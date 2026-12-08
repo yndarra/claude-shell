@@ -36,7 +36,7 @@ const SKIP_TYPES = new Set(['last-prompt', 'queue-operation', 'ai-title', 'custo
 const MAX_LINES_PER_FILE = 1000;
 const MAX_CLASSIFY_PER_FILE = 400;
 /** Фрагментов переписки на сессию в ответе. */
-const MAX_DIALOG_HITS = 3;
+const MAX_DIALOG_HITS = 4;
 /** Начало строки, по которому понятно, что это за запись. */
 const PREFIX_BYTES = 16 * 1024;
 /** Строку переписки дочитываем целиком, только если она не больше этого (картинки в сообщении). */
@@ -349,13 +349,15 @@ export async function findUserRecord({ rgExe, file, text }) {
 
 /**
  * Поиск по тексту всех сессий.
- * @param {{ query: string, rgExe: string, projectsDir: string, token: { killed: boolean, kill?: () => void } }} p
+ * onHit — по ходу поиска: каждая сессия с совпадениями, как только её файл разобран (окно
+ * показывает результаты по мере нахождения; свежие сессии разбираются первыми).
+ * @param {{ query: string, rgExe: string, projectsDir: string, token: { killed: boolean, kill?: () => void }, onHit?: (h: SearchHit) => void }} p
  * @returns {Promise<{ hits: SearchHit[], ms: number, cancelled?: boolean }>}
  *
  * @typedef {{ sessionId: string, dialog: { role: 'user' | 'assistant', snippet: string, uuid: string, at: number }[],
  *   dialogCount: number, deepCount: number, more: boolean, deep?: { where: string, snippet: string } }} SearchHit
  */
-export async function searchSessionsText({ query, rgExe, projectsDir, token }) {
+export async function searchSessionsText({ query, rgExe, projectsDir, token, onHit }) {
   const t0 = Date.now();
   let q = query.trim().slice(0, 100);
   // «Взгляд назад» не длиннее 255 знаков: запрос в JSON-виде (кавычки и \ удваиваются) — до 150
@@ -370,7 +372,15 @@ export async function searchSessionsText({ query, rgExe, projectsDir, token }) {
 
   /** @type {Map<string, SearchHit>} */
   const hits = new Map();
-  const files = [...byFile.keys()];
+  // Свежие сессии — первыми: их результаты появятся в окне раньше
+  const mtime = (f) => {
+    try {
+      return fs.statSync(f).mtimeMs;
+    } catch {
+      return 0;
+    }
+  };
+  const files = [...byFile.keys()].map((f) => [f, mtime(f)]).sort((a, b) => Number(b[1]) - Number(a[1])).map((x) => String(x[0]));
   const work = async (file) => {
     if (token.killed) return;
     const lines = byFile.get(file) ?? [];
@@ -426,7 +436,8 @@ export async function searchSessionsText({ query, rgExe, projectsDir, token }) {
           hit.dialogCount++;
           if (hit.dialog.length < MAX_DIALOG_HITS) {
             const snippet = cutSnippet(r.text, plainRe);
-            if (snippet) hit.dialog.push({ role: r.role, snippet, uuid: String(rec.uuid ?? ''), at: Date.parse(rec.timestamp ?? '') || 0 });
+            // Одинаковый фрагмент (реплика записана дважды — повтор после ошибки) не повторяем
+            if (snippet && !hit.dialog.some((d) => d.snippet === snippet)) hit.dialog.push({ role: r.role, snippet, uuid: String(rec.uuid ?? ''), at: Date.parse(rec.timestamp ?? '') || 0 });
           }
         } else {
           hit.deepCount++;
@@ -444,6 +455,7 @@ export async function searchSessionsText({ query, rgExe, projectsDir, token }) {
           hit.deep = { where: deepWhere, snippet: s };
         }
       }
+      if ((hit.dialogCount || hit.deepCount) && !token.killed) onHit?.(hit);
     } finally {
       await fh.close().catch(() => {});
     }
