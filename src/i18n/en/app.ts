@@ -262,6 +262,14 @@ const en: Record<string, string> = {
   'Установить': 'Install',
   'Не получилось: {error}': 'Failed: {error}',
   'Готово. Новые сессии увидят изменения сразу, открытые — после перезапуска.': 'Done. New sessions see the change right away, open ones after a restart.',
+  'Предыдущий вопрос (←)': 'Previous question (←)',
+  'Следующий вопрос (→)': 'Next question (→)',
+  'Вопрос {n}': 'Question {n}',
+  '{i} из {n}': '{i} of {n}',
+  'Нажми ещё раз, чтобы снять выбор': 'Click again to deselect',
+  'Свой вариант (добавится к выбранным)…': 'Your own answer (added to the selected)…',
+  'Ответь на все вопросы': 'Answer all questions',
+  'Далее': 'Next',
 };
 
 export default en;

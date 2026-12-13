@@ -99,61 +99,141 @@ function ToolPermission({ req, cwd, onReply }: { req: PermissionRequest; cwd: st
   );
 }
 
-/** Вопрос Claude с вариантами ответа. Ответ уходит как answers: { текст вопроса: выбранные метки }. */
+/**
+ * Вопрос Claude с вариантами ответа (AskUserQuestion) — как в десктопе: по одному вопросу за раз.
+ * Сверху вкладки с заголовками вопросов (у отвеченных — галочка) и стрелки ‹ ›; можно ходить
+ * туда-обратно. Выбор варианта в вопросе с одним ответом сразу ведёт к следующему вопросу.
+ * Повторный клик по выбранному варианту снимает выбор. «Свой вариант»: начал вписывать — выбор
+ * снимается; выбрал вариант — свой текст очищается (в вопросах с одним ответом). В вопросах с
+ * несколькими ответами свой вариант добавляется к выбранным.
+ * Клавиши (когда курсор не в поле «Свой вариант»): 1–9 — вариант, ← → — соседний вопрос.
+ * Ответ уходит как answers: { текст вопроса: выбранные метки через запятую }.
+ */
 function QuestionCard({ req, onReply }: { req: PermissionRequest; onReply: (r: Reply) => void }) {
   const questions: any[] = req.input?.questions ?? [];
   const [answers, setAnswers] = useState<Record<string, string[]>>({});
   const [other, setOther] = useState<Record<string, string>>({});
+  const [idx, setIdx] = useState(0);
+  const q = questions[Math.min(idx, questions.length - 1)];
 
-  const toggle = (q: any, label: string) => {
-    setAnswers((prev) => {
-      const cur = prev[q.question] ?? [];
-      if (q.multiSelect) return { ...prev, [q.question]: cur.includes(label) ? cur.filter((x) => x !== label) : [...cur, label] };
-      return { ...prev, [q.question]: [label] };
-    });
-  };
-  const finalAnswer = (q: any) => {
-    const picked = [...(answers[q.question] ?? [])];
-    if (other[q.question]?.trim()) picked.push(other[q.question].trim());
+  const finalAnswer = (x: any) => {
+    const picked = [...(answers[x.question] ?? [])];
+    if (other[x.question]?.trim()) picked.push(other[x.question].trim());
     return picked.join(', ');
   };
-  const ready = questions.every((q) => finalAnswer(q));
+  const ready = questions.every((x) => finalAnswer(x));
   const submit = () => {
     const out: Record<string, string> = {};
-    for (const q of questions) out[q.question] = finalAnswer(q);
+    for (const x of questions) out[x.question] = finalAnswer(x);
     onReply({ requestId: req.requestId, behavior: 'allow', updatedInput: { ...req.input, answers: out } });
   };
+  const go = (i: number) => setIdx(Math.max(0, Math.min(questions.length - 1, i)));
 
+  const toggle = (x: any, label: string) => {
+    const cur = answers[x.question] ?? [];
+    const on = cur.includes(label);
+    if (x.multiSelect) {
+      setAnswers({ ...answers, [x.question]: on ? cur.filter((y) => y !== label) : [...cur, label] });
+      return;
+    }
+    // Один ответ: повторный клик снимает выбор; новый выбор заменяет старый и стирает свой текст
+    setAnswers({ ...answers, [x.question]: on ? [] : [label] });
+    if (!on) {
+      setOther({ ...other, [x.question]: '' });
+      // Выбрал — следующий вопрос (если он есть), как в десктопе
+      if (idx < questions.length - 1) window.setTimeout(() => go(idx + 1), 140);
+    }
+  };
+  const typeOther = (x: any, text: string) => {
+    setOther({ ...other, [x.question]: text });
+    // Один ответ: свой текст вместо выбранного варианта
+    if (!x.multiSelect && text.trim() && (answers[x.question] ?? []).length) setAnswers({ ...answers, [x.question]: [] });
+  };
+
+  // Клавиши, пока карточка на экране и курсор не в поле «Свой вариант» (и не в поле ввода сообщения)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (document.activeElement as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || e.ctrlKey || e.altKey || e.metaKey) return;
+      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+        e.preventDefault();
+        go(idx + (e.key === 'ArrowRight' ? 1 : -1));
+      } else if (/^[1-9]$/.test(e.key) && q?.options?.[Number(e.key) - 1]) {
+        e.preventDefault();
+        toggle(q, q.options[Number(e.key) - 1].label);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
+  if (!q) return null;
+  const last = idx === questions.length - 1;
   return (
     <div className="perm-card question">
-      {questions.map((q, i) => (
-        <div key={i} className="question-block">
-          {q.header && <div className="question-header">{q.header}</div>}
-          <div className="perm-title">{q.question}</div>
-          <div className="question-options">
-            {(q.options ?? []).map((o: any) => {
-              const on = (answers[q.question] ?? []).includes(o.label);
-              return (
-                <button key={o.label} className={`option ${on ? 'on' : ''}`} onClick={() => toggle(q, o.label)}>
-                  <span className="option-label">{o.label}</span>
-                  {o.description && <span className="option-desc">{o.description}</span>}
-                </button>
-              );
-            })}
-            <input
-              className="option-other"
-              placeholder={t('Свой вариант…')}
-              value={other[q.question] ?? ''}
-              onChange={(e) => setOther({ ...other, [q.question]: e.target.value })}
-              onKeyDown={(e) => e.key === 'Enter' && ready && submit()}
-            />
-          </div>
+      {questions.length > 1 && (
+        <div className="question-tabs">
+          <button className="icon-btn small" disabled={idx === 0} title={t('Предыдущий вопрос (←)')} onClick={() => go(idx - 1)}>
+            ‹
+          </button>
+          {questions.map((x, i) => (
+            <button key={i} className={`question-tab ${i === idx ? 'on' : ''} ${finalAnswer(x) ? 'done' : ''}`} onClick={() => go(i)} title={x.question}>
+              {finalAnswer(x) ? '✓ ' : ''}
+              {x.header || t('Вопрос {n}', { n: i + 1 })}
+            </button>
+          ))}
+          <button className="icon-btn small" disabled={last} title={t('Следующий вопрос (→)')} onClick={() => go(idx + 1)}>
+            ›
+          </button>
+          <span className="spacer" />
+          <span className="question-count">{t('{i} из {n}', { i: idx + 1, n: questions.length })}</span>
         </div>
-      ))}
+      )}
+      <div className="question-block" key={idx}>
+        {questions.length === 1 && q.header && <div className="question-header">{q.header}</div>}
+        <div className="perm-title">{q.question}</div>
+        <div className="question-options">
+          {(q.options ?? []).map((o: any, k: number) => {
+            const on = (answers[q.question] ?? []).includes(o.label);
+            return (
+              <button key={o.label} className={`option ${on ? 'on' : ''}`} onClick={() => toggle(q, o.label)} title={on ? t('Нажми ещё раз, чтобы снять выбор') : undefined}>
+                <span className="option-label">
+                  <span className="option-num">{k + 1}</span>
+                  {o.label}
+                </span>
+                {o.description && <span className="option-desc">{o.description}</span>}
+              </button>
+            );
+          })}
+          <input
+            className={`option-other ${other[q.question]?.trim() ? 'on' : ''}`}
+            placeholder={q.multiSelect ? t('Свой вариант (добавится к выбранным)…') : t('Свой вариант…')}
+            value={other[q.question] ?? ''}
+            onChange={(e) => typeOther(q, e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter') return;
+              e.preventDefault();
+              if (!last) go(idx + 1);
+              else if (ready) submit();
+            }}
+          />
+        </div>
+      </div>
       <div className="perm-actions">
-        <button className="btn primary" disabled={!ready} onClick={submit}>
-          {t('Ответить')}
-        </button>
+        {last ? (
+          <button className="btn primary" disabled={!ready} onClick={submit} title={ready ? undefined : t('Ответь на все вопросы')}>
+            {t('Ответить')}
+          </button>
+        ) : (
+          <button className="btn primary" onClick={() => go(idx + 1)}>
+            {t('Далее')}
+          </button>
+        )}
+        {idx > 0 && (
+          <button className="btn ghost" onClick={() => go(idx - 1)}>
+            {t('Назад')}
+          </button>
+        )}
         <span className="spacer" />
         <button className="btn ghost" onClick={() => onReply({ requestId: req.requestId, behavior: 'deny' })}>
           {t('Пропустить')}
