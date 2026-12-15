@@ -16,12 +16,14 @@ import { t } from '../lib/i18n';
 import { IconSearch } from './Icons';
 import { Marked, deepLabel } from './Sidebar';
 
-type Kind = 'all' | 'titles' | 'dialog' | 'deep';
+// Ищем только в названиях, переписке (твои сообщения и ответы Claude) и размышлениях —
+// команды, вывод, прочитанные файлы и заметки не нужны
+type Kind = 'all' | 'titles' | 'dialog' | 'thinking';
 const KINDS: { value: Kind; label: string }[] = [
   { value: 'all', label: 'Всё' },
   { value: 'titles', label: 'Названия' },
   { value: 'dialog', label: 'Переписка' },
-  { value: 'deep', label: 'Команды и вывод' },
+  { value: 'thinking', label: 'Размышления' },
 ];
 type Filter = 'folder' | 'pinned' | 'archived';
 
@@ -47,6 +49,20 @@ export function SearchPalette(props: {
   const [sel, setSel] = useState(0);
   const [actions, setActions] = useState(false);
   const [hits, setHits] = useState<Map<string, SearchHit>>(new Map());
+  // Порядок появления: новые найденные — в конец списка, уже показанные не прыгают
+  const [order, setOrder] = useState<string[]>([]);
+  const addHits = (list: SearchHit[]) => {
+    setHits((prev) => {
+      const next = new Map(prev);
+      for (const h of list) next.set(h.sessionId, h);
+      return next;
+    });
+    setOrder((prev) => {
+      const seen = new Set(prev);
+      const add = list.map((h) => h.sessionId).filter((id) => !seen.has(id) && (seen.add(id), true));
+      return add.length ? [...prev, ...add] : prev;
+    });
+  };
   const [busy, setBusy] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -62,6 +78,7 @@ export function SearchPalette(props: {
     const q = query.trim();
     const req = ++reqRef.current;
     setHits(new Map());
+    setOrder([]);
     if (q.length < 2) {
       setBusy(false);
       return;
@@ -70,7 +87,7 @@ export function SearchPalette(props: {
     const id = window.setTimeout(async () => {
       const r = await window.api.searchText(q, req);
       if (reqRef.current !== req) return;
-      if (r && !('error' in r) && !r.cancelled) setHits(new Map(r.hits.map((h) => [h.sessionId, h])));
+      if (r && !('error' in r) && !r.cancelled) addHits(r.hits);
       setBusy(false);
     }, 250);
     return () => window.clearTimeout(id);
@@ -79,11 +96,7 @@ export function SearchPalette(props: {
     () =>
       window.api.onEvent((ev) => {
         if (ev.kind !== 'search-progress' || ev.reqId !== reqRef.current) return;
-        setHits((prev) => {
-          const next = new Map(prev);
-          for (const h of ev.hits) next.set(h.sessionId, h);
-          return next;
-        });
+        addHits(ev.hits);
       }),
     [],
   );
@@ -98,19 +111,15 @@ export function SearchPalette(props: {
     if (!q) return list.sort(byRecency).slice(0, 30).map((s) => ({ s, title: false, hit: undefined as SearchHit | undefined }));
     const titled = list.filter((s) => s.title.toLowerCase().includes(q)).sort(byRecency);
     const tIds = new Set(titled.map((s) => s.id));
-    const withHit = list.filter((s) => !tIds.has(s.id) && hits.has(s.id));
-    const dialog = withHit.filter((s) => hits.get(s.id)!.dialogCount > 0).sort(byRecency);
-    const deep = withHit.filter((s) => !hits.get(s.id)!.dialogCount).sort(byRecency);
-    const all = [
-      ...titled.map((s) => ({ s, title: true, hit: hits.get(s.id) })),
-      ...dialog.map((s) => ({ s, title: false, hit: hits.get(s.id) })),
-      ...deep.map((s) => ({ s, title: false, hit: hits.get(s.id) })),
-    ];
+    // Совпадения в тексте — в порядке появления (точные приходят раньше «похожих»)
+    const byId = new Map(list.map((s) => [s.id, s]));
+    const found = order.filter((id) => !tIds.has(id) && byId.has(id) && hits.has(id)).map((id) => ({ s: byId.get(id)!, title: false, hit: hits.get(id) }));
+    const all = [...titled.map((s) => ({ s, title: true, hit: hits.get(s.id) })), ...found];
     if (kind === 'titles') return all.filter((r) => r.title);
     if (kind === 'dialog') return all.filter((r) => (r.hit?.dialogCount ?? 0) > 0);
-    if (kind === 'deep') return all.filter((r) => (r.hit?.deepCount ?? 0) > 0);
+    if (kind === 'thinking') return all.filter((r) => (r.hit?.deepCount ?? 0) > 0);
     return all;
-  }, [props.sessions, props.pinned, props.cwd, q, hits, kind, filters]);
+  }, [props.sessions, props.pinned, props.cwd, q, hits, order, kind, filters]);
 
   useEffect(() => setSel(0), [query, kind, filters]);
   useEffect(() => {
@@ -203,6 +212,7 @@ export function SearchPalette(props: {
               <div key={r.s.id} className={`pal-item ${r === cur ? 'on' : ''}`} onMouseEnter={() => setSel(i)} onClick={() => open(r)}>
                 <div className="pal-head">
                   <span className="pal-title">{r.title ? <Marked text={r.s.title} q={q} /> : r.s.title}</span>
+                  {hit?.fuzzy && <span className="pal-fuzzy" title={t('Нашлось нестрого: слова по отдельности или с опечаткой')}>{t('похоже')}</span>}
                   <span className="pal-meta">
                     {baseName(r.s.cwd)} · {relTime(r.s.lastModified)}
                   </span>
@@ -217,12 +227,12 @@ export function SearchPalette(props: {
                       props.onClose();
                     }}
                   >
-                    <span className="hit-who">{d.role === 'user' ? t('Ты') : 'Claude'}:</span> <Marked text={d.snippet} q={q} />
+                    <span className="hit-who">{d.role === 'user' ? t('Ты') : 'Claude'}:</span> <Marked text={d.snippet} q={d.hl || q} />
                   </div>
                 ))}
                 {hit && !hit.dialog.length && hit.deep && (
                   <div className="pal-snip deep">
-                    <span className="hit-who">{deepLabel(hit.deep.where)}:</span> <Marked text={hit.deep.snippet} q={q} />
+                    <span className="hit-who">{deepLabel(hit.deep.where)}:</span> <Marked text={hit.deep.snippet} q={hit.deep.hl || q} />
                   </div>
                 )}
                 {more > 0 && <div className="pal-more">{t('Ещё совпадений: {n}', { n: more + (hit?.more ? '+' : '') })}</div>}

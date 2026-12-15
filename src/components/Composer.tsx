@@ -9,7 +9,7 @@ import { t } from '../lib/i18n';
 import { Dropdown } from './Menu';
 import { LimitRings } from './Limits';
 import { AccountDot } from './AccountColor';
-import { IconCheck, IconChevronDown, IconCopy, IconEnter, IconExternal, IconMic, IconPlus, IconSearch, IconStop, IconX } from './Icons';
+import { IconCheck, IconChevronDown, IconCopy, IconEnter, IconExternal, IconMic, IconPlus, IconSearch, IconStop, IconX, IconPhone } from './Icons';
 
 export type Attachment = { mediaType: string; data: string; url: string };
 export type Draft = { text: string; images: Attachment[] };
@@ -158,6 +158,9 @@ export function Composer(props: {
   cwd: string;
   home?: string;
   recentCwds: string[];
+  /** Remote Control включён: ссылка и действия (значок с меню слева от папки) */
+  remoteUrl?: string | null;
+  onRemote?: (action: 'open' | 'copy' | 'off') => void;
   onCwd?: (v: string) => void;
   onOpenFolder: (cwd: string) => void;
   /** Команды для подсказки при вводе «/» */
@@ -425,6 +428,22 @@ export function Composer(props: {
           onChange={props.onMode}
         />
         <span className="spacer" />
+        {/* Remote Control включён — маленький значок вместо постоянной плашки; меню: открыть, ссылка, выключить */}
+        {props.remoteUrl && (
+          <Dropdown
+            className="rc-chip"
+            value=""
+            title={t('Remote Control включён — продолжай с телефона (приложение Claude → Code) или в браузере.')}
+            icon={<IconPhone size={13} />}
+            label="Remote"
+            options={[
+              { value: 'open', label: t('Открыть') },
+              { value: 'copy', label: t('Копировать ссылку') },
+              { value: 'off', label: t('Выключить') },
+            ]}
+            onChange={(v) => props.onRemote?.(v as 'open' | 'copy' | 'off')}
+          />
+        )}
         <FolderChip cwd={props.cwd} home={props.home} recent={props.recentCwds} locked={!props.onCwd} onPick={props.onCwd} onOpen={() => props.onOpenFolder(props.cwd)} />
         <Dropdown
           value={props.model}

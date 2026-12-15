@@ -213,6 +213,12 @@ class LiveSession {
     // Лимит кончился посреди работы — запомнить сессию для автопродолжения после сброса
     if (m.type === 'assistant' && m.error === 'rate_limit' && !m.parent_tool_use_id) this.limitHit = true;
     if (m.type === 'result') {
+      // Ход начался не из окна: реплику с телефона живой поток окну не всегда отдаёт (а в файл она
+      // записана) — после ответа пусть окно перечитает сессию, и реплика встанет на место
+      if (this.externalTurn) {
+        this.externalTurn = false;
+        this.manager.emit({ kind: 'external-turn', sessionId: this.sessionId });
+      }
       const failed = m.is_error || (m.subtype && m.subtype !== 'success');
       if (this.limitHit || (failed && /hit your limit|usage limit|limit reached|rate.?limit|лимит/i.test(String(m.result ?? '')))) this.manager.hooks.onLimitHit?.(this);
       this.limitHit = false;
@@ -227,6 +233,7 @@ class LiveSession {
     // Ход начался не из окна (сообщение пришло через Remote Control с телефона или claude.ai)
     if (!this.running && !m.parent_tool_use_id && (m.type === 'assistant' || m.type === 'stream_event')) {
       this.running = true;
+      this.externalTurn = true; // по окончании окно перечитает сессию (см. ниже)
       this.clearIdle();
       this.manager.emitState(this);
     }

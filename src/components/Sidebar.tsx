@@ -1001,23 +1001,27 @@ export function Sidebar(props: SidebarProps) {
         {props.newDraft && <StatusIcon status="draft" />}
       </button>
 
-      <div className="search-row">
-        {/* Поиск — окном (Ctrl+K), как в десктопе: по названиям и по тексту всех сессий */}
-        <button className="search search-btn" onClick={props.onSearch} title={t('Поиск по сессиям и переписке (Ctrl+K)')}>
-          <IconSearch size={14} />
-          <span className="search-label">{t('Поиск')}</span>
+      {/* Навигация, как в десктопе: строки в стиле «Новой сессии» — поиск (окном, Ctrl+K),
+          задачи по расписанию, плагины, новая группа (она же — в меню заголовка группы) */}
+      <nav className="side-nav">
+        <button className="side-nav-item" onClick={props.onSearch} title={t('Поиск по сессиям и переписке (Ctrl+K)')}>
+          <IconSearch size={16} />
+          <span>{t('Поиск')}</span>
           <kbd>Ctrl+K</kbd>
         </button>
-        <button className="icon-btn" title={t('Новая группа')} onClick={() => props.onNewGroup()}>
-          <IconFolderPlus size={16} />
-        </button>
-        <button className={`icon-btn ${props.tasksOpen ? 'on' : ''}`} title={t('Задачи по расписанию')} onClick={props.onTasks}>
+        <button className={`side-nav-item ${props.tasksOpen ? 'active' : ''}`} onClick={props.onTasks}>
           <IconClock size={16} />
+          <span>{t('Задачи по расписанию')}</span>
         </button>
-        <button className={`icon-btn ${props.pluginsOpen ? 'on' : ''}`} title={t('Плагины')} onClick={props.onPlugins}>
+        <button className={`side-nav-item ${props.pluginsOpen ? 'active' : ''}`} onClick={props.onPlugins}>
           <IconPuzzle size={16} />
+          <span>{t('Плагины')}</span>
         </button>
-      </div>
+        <button className="side-nav-item" onClick={() => props.onNewGroup()}>
+          <IconFolderPlus size={16} />
+          <span>{t('Новая группа')}</span>
+        </button>
+      </nav>
 
       <div
         className="session-list"

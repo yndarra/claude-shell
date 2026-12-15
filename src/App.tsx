@@ -487,6 +487,10 @@ export function App() {
         case 'claude-web':
           setWebState(ev.state);
           break;
+        case 'external-turn':
+          // Ответ на сообщение с телефона (Remote Control) готов — перечитать, чтобы реплика встала на место
+          loadView(ev.sessionId);
+          break;
         case 'browser':
           setBrowser(ev.state);
           // Браузер занимает правую часть окна — панель файлов уступает место
@@ -1812,6 +1816,13 @@ export function App() {
       cwd={activeId ? active?.cwd || activeLive?.cwd || '' : newCwd}
       home={home}
       recentCwds={config.recentCwds.length ? config.recentCwds : [config.lastCwd]}
+      remoteUrl={activeLive?.remoteUrl ?? null}
+      onRemote={(action) => {
+        if (!active || !activeLive?.remoteUrl) return;
+        if (action === 'open') window.api.openExternal(activeLive.remoteUrl);
+        else if (action === 'copy') navigator.clipboard.writeText(activeLive.remoteUrl);
+        else toggleRemote(active, false);
+      }}
       onOpenFolder={(cwd) => cwd && window.api.openPath('', cwd)}
       commands={[...APP_COMMANDS, ...(config.commands ?? []).filter((c) => !APP_COMMANDS.some((a) => a.name === c.name))]}
       {...(activeId
@@ -1837,22 +1848,6 @@ export function App() {
   // Плашки над полем ввода: связь, вход, лимит, смена аккаунта, сессия занята
   const banners = (
     <>
-      {activeLive?.remoteUrl && active && (
-        <div className="banner remote">
-          <span className="banner-text">{t('Remote Control включён — продолжай с телефона (приложение Claude → Code) или в браузере.')}</span>
-          <span className="banner-actions">
-            <button className="btn small" onClick={() => window.api.openExternal(activeLive.remoteUrl!)}>
-              {t('Открыть')}
-            </button>
-            <button className="btn small ghost" onClick={() => navigator.clipboard.writeText(activeLive.remoteUrl!)}>
-              {t('Копировать ссылку')}
-            </button>
-            <button className="btn small ghost" onClick={() => toggleRemote(active, false)}>
-              {t('Выключить')}
-            </button>
-          </span>
-        </div>
-      )}
       {activeAuto && (
         <div className="banner">
           <span className="banner-text">

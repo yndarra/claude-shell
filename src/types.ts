@@ -163,13 +163,15 @@ export type EditFlags = { canUndo: boolean; canRedo: boolean; canCut: boolean; c
 /** Совпадение поиска по тексту сессий: фрагменты переписки и (если там пусто) — «глубже» */
 export type SearchHit = {
   sessionId: string;
-  dialog: { role: 'user' | 'assistant'; snippet: string; uuid: string; at: number }[];
+  dialog: { role: 'user' | 'assistant'; snippet: string; uuid: string; at: number; /** что именно нашлось (для подсветки) */ hl?: string }[];
   dialogCount: number;
   /** Совпадений в командах, выводе инструментов, размышлениях, субагентах */
   deepCount: number;
   /** Совпавших строк больше, чем разобрали (числа — «не меньше») */
   more: boolean;
-  deep?: { where: string; snippet: string };
+  deep?: { where: string; snippet: string; hl?: string };
+  /** Найдено нестрого: слова по отдельности / с опечаткой */
+  fuzzy?: boolean;
 };
 export type SearchResult = { hits: SearchHit[]; ms: number; cancelled?: boolean };
 /** Кнопка в шапке боковой панели от необязательного модуля (electron/extras) */
@@ -275,6 +277,8 @@ export type ShellEvent =
   | { kind: 'browser'; state: BrowserState }
   | { kind: 'claude-web'; state: ClaudeWebState }
   | { kind: 'search-progress'; reqId: number; hits: SearchHit[] }
+  /** Ход начался не из окна (Remote Control) и закончился — перечитать сессию */
+  | { kind: 'external-turn'; sessionId: string }
   | { kind: 'auto-continue'; pending: Record<string, AutoPending> }
   | { kind: 'injected'; sessionId: string; localId: string; content: string; reason: string; isNew?: boolean; cwd?: string; title?: string }
   | { kind: 'update-ready'; restart: boolean; ui: boolean }

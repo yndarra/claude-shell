@@ -91,6 +91,7 @@ function runRipgrep(rgExe, dir, pattern, token) {
       '-m', String(MAX_LINES_PER_FILE),
       '--null', // после пути — \0 (в пути есть двоеточие «C:»)
       '--no-messages', '--glob', '*.jsonl',
+      '--glob', '!**/subagents/**', // переписка субагентов — не твоя и не ответы Claude: не ищем
       '-e', pattern, '--', dir,
     ];
     const p = spawn(rgExe, args, { argv0: 'rg', windowsHide: true });
@@ -184,7 +185,7 @@ function cutSnippet(raw, re) {
     const sp = text.indexOf(' ', from);
     if (sp >= 0 && sp < m.index) from = sp + 1;
   }
-  const to = Math.min(text.length, m.index + m[0].length + 160);
+  const to = Math.min(text.length, m.index + m[0].length + 90);
   const s = text.slice(from, to).replace(/\s+/g, ' ').trim();
   return (from > 0 ? '…' : '') + s + (to < text.length ? '…' : '');
 }
@@ -363,15 +364,102 @@ export async function searchSessionsText({ query, rgExe, projectsDir, token, onH
   // «Взгляд назад» не длиннее 255 знаков: запрос в JSON-виде (кавычки и \ удваиваются) — до 150
   while (jsonInner(q).length > 150) q = q.slice(0, -1);
   if (q.length < 2) return { hits: [], ms: 0 };
-  const pattern = buildPattern(q);
-  // Тот же поиск в JS: для проверки текста реплики (без JSON-экранирования) и для сырой строки
-  const plainRe = new RegExp(reEscape(q), 'iu');
-  const rawRe = new RegExp(pattern, 'iu');
-  const byFile = await runRipgrep(rgExe, projectsDir, pattern, token);
-  if (token.killed) return { hits: [], ms: Date.now() - t0, cancelled: true };
-
   /** @type {Map<string, SearchHit>} */
   const hits = new Map();
+
+  // Проход 1 — точная фраза
+  const exactRe = new RegExp(reEscape(q), 'iu');
+  await scanPass({ rgExe, projectsDir, token, onHit, hits, pattern: buildPattern(q), match: (text) => firstMatch(text, exactRe), words: null });
+
+  // Проход 2 — «похоже»: слова по отдельности (в любом порядке, в разных сообщениях сессии)
+  // и с одной опечаткой в слове от 4 букв. Если слов несколько или точных совпадений мало.
+  const words = [...new Set(q.toLowerCase().split(/\s+/).filter((w) => w.length >= 2))].slice(0, 6);
+  if (!token.killed && (words.length > 1 || hits.size < 3)) {
+    const res = words.map((w) => new RegExp(fuzzyJs(w), 'iu'));
+    await scanPass({
+      rgExe,
+      projectsDir,
+      token,
+      onHit,
+      hits,
+      pattern: buildWordsPattern(words),
+      match: (text) => {
+        // Какие слова есть в этом тексте; фрагмент — вокруг первого найденного
+        const found = [];
+        let first = null;
+        res.forEach((re, i) => {
+          const m = firstMatch(text, re);
+          if (m) {
+            found.push(i);
+            if (!first || m.index < first.index) first = m;
+          }
+        });
+        return first ? { ...first, words: found } : null;
+      },
+      words: words.length,
+    });
+  }
+  if (token.killed) return { hits: [], ms: Date.now() - t0, cancelled: true };
+  return { hits: [...hits.values()].filter(visibleHit), ms: Date.now() - t0 };
+}
+
+/** Совпадение в тексте → { index, text: найденный кусок } (для фрагмента и подсветки). */
+function firstMatch(text, re) {
+  re.lastIndex = 0;
+  const m = re.exec(text);
+  return m ? { index: m.index, text: m[0] } : null;
+}
+
+/**
+ * Слово с одной опечаткой (замена или пропуск буквы, кроме первой) — для JS: «слово|сл.во|слво|…».
+ * Слово должно начинаться с начала слова в тексте (окончания — любые: «экран» найдёт «экрана»):
+ * иначе пропуск буквы в «разбился» находил «выразился». Опечатки — только в словах от 5 букв.
+ */
+function fuzzyJs(w) {
+  const alts = new Set([reEscape(w)]);
+  if (w.length >= 5) {
+    for (let i = 1; i < w.length; i++) {
+      alts.add(reEscape(w.slice(0, i)) + '.' + reEscape(w.slice(i + 1)));
+      if (i < w.length - 1) alts.add(reEscape(w.slice(0, i) + w.slice(i + 1)));
+    }
+  }
+  return String.raw`(?<![\p{L}\p{N}])(?:` + [...alts].join('|') + ')';
+}
+
+/** То же для ripgrep (PCRE2): слова в JSON-виде, любое из них; служебные поля отсеиваем. */
+function buildWordsPattern(words) {
+  const alts = new Set();
+  for (const w of words) {
+    const j = jsonInner(w);
+    alts.add(reEscape(j));
+    // Первая буква — всегда как есть: так ripgrep быстро отбрасывает строки (иначе — по 10+ секунд);
+    // границу слова проверяет уже разбор строки (fuzzyJs)
+    if (w.length >= 5) {
+      for (let i = 1; i < w.length; i++) {
+        alts.add(reEscape(jsonInner(w.slice(0, i))) + '.' + reEscape(jsonInner(w.slice(i + 1))));
+        if (i < w.length - 1) alts.add(reEscape(jsonInner(w.slice(0, i) + w.slice(i + 1))));
+      }
+    }
+  }
+  const alt = '(?:' + [...alts].join('|') + ')';
+  const longestKey = Math.max(...META_KEYS.map((k) => k.length));
+  const longest = Math.max(...words.map((w) => jsonInner(w).length)) + 1;
+  const n = Math.max(20, Math.min(160, 255 - (longestKey + 4) - longest));
+  return alt + `(?<!"(?:${META_KEYS.join('|')})":"[^"]{0,${n}}${alt})`;
+}
+
+/** Показывать ли сессию: точная — если есть совпадения; «похоже» — если нашлись все слова. */
+const visibleHit = (h) => (h.dialogCount || h.deepCount) > 0 && (!h.fuzzy || (h.wordsFound?.size ?? 0) >= (h.wordsTotal ?? 0));
+
+/**
+ * Один проход поиска: ripgrep по всем сессиям → разбор совпавших строк. Берём только переписку
+ * (твои сообщения и текст ответов Claude) и размышления; команды, вывод инструментов, файлы,
+ * вложения (заметки, напоминания), субагенты — пропускаем.
+ * words — второй проход («похоже»): сессия должна содержать все слова (хоть в разных сообщениях).
+ */
+async function scanPass({ rgExe, projectsDir, token, onHit, hits, pattern, match, words }) {
+  const byFile = await runRipgrep(rgExe, projectsDir, pattern, token);
+  if (token.killed) return;
   // Свежие сессии — первыми: их результаты появятся в окне раньше
   const mtime = (f) => {
     try {
@@ -384,10 +472,9 @@ export async function searchSessionsText({ query, rgExe, projectsDir, token, onH
   const work = async (file) => {
     if (token.killed) return;
     const lines = byFile.get(file) ?? [];
-    const norm = file.replace(/\\/g, '/');
-    // Субагент: …/<id сессии>/subagents/agent-….jsonl — совпадение относится к сессии-родителю
-    const sub = /\/([0-9a-f-]{36})\/subagents\/[^/]+\.jsonl$/i.exec(norm);
-    const sessionId = (sub ? sub[1] : path.basename(norm, '.jsonl')).toLowerCase();
+    const sessionId = path.basename(file.replace(/\\/g, '/'), '.jsonl').toLowerCase();
+    // Второй проход: сессия уже нашлась точно — не дублируем
+    if (words && hits.has(sessionId) && !hits.get(sessionId).fuzzy) return;
     let fh;
     try {
       fh = await fs.promises.open(file, 'r');
@@ -395,29 +482,19 @@ export async function searchSessionsText({ query, rgExe, projectsDir, token, onH
       return;
     }
     try {
-      // Запись сессии заводим сразу (до чтения): субагенты той же сессии разбираются параллельно
       let hit = hits.get(sessionId);
-      if (!hit) hits.set(sessionId, (hit = { sessionId, dialog: [], dialogCount: 0, deepCount: 0, more: false }));
+      if (!hit) {
+        hit = { sessionId, dialog: [], dialogCount: 0, deepCount: 0, more: false };
+        if (words) Object.assign(hit, { fuzzy: true, wordsFound: new Set(), wordsTotal: words });
+        hits.set(sessionId, hit);
+      }
       if (lines.length > MAX_CLASSIFY_PER_FILE) hit.more = true;
-      /** @type {number | null} */
-      let deepOffset = null;
-      let deepWhere = 'tool';
       for (const { offset } of lines.slice(0, MAX_CLASSIFY_PER_FILE)) {
         if (token.killed) return;
-        if (sub) {
-          hit.deepCount++;
-          if (deepOffset === null) (deepOffset = offset), (deepWhere = 'agent');
-          continue;
-        }
         const prefix = (await readAt(fh, offset, PREFIX_BYTES)).toString('utf8');
         const kind = classifyPrefix(prefix);
-        if (kind === 'skip') continue;
-        if (kind !== 'message') {
-          hit.deepCount++;
-          if (deepOffset === null) (deepOffset = offset), (deepWhere = kind);
-          continue;
-        }
-        // Сообщение: читаем целиком и смотрим, где совпадение
+        // Только сообщения и размышления; команды, вывод, вложения, служебное — мимо
+        if (kind !== 'message' && kind !== 'thinking') continue;
         const raw = await readLine(fh, offset, MAX_DIALOG_LINE);
         let rec = null;
         try {
@@ -425,48 +502,65 @@ export async function searchSessionsText({ query, rgExe, projectsDir, token, onH
         } catch {
           rec = null;
         }
-        if (!rec) {
-          hit.deepCount++;
-          if (deepOffset === null) (deepOffset = offset), (deepWhere = 'other');
-          continue;
-        }
-        const r = classifyMessage(rec, plainRe);
-        if (!r) continue; // совпало что-то служебное, чего нет в списке ключей
+        if (!rec) continue;
+        const r = classifyText(rec, match);
+        if (!r) continue;
+        if (words) for (const i of r.m.words ?? []) hit.wordsFound.add(i);
+        const snippet = cutAt(r.text, r.m);
         if (r.kind === 'dialog') {
           hit.dialogCount++;
-          if (hit.dialog.length < MAX_DIALOG_HITS) {
-            const snippet = cutSnippet(r.text, plainRe);
-            // Одинаковый фрагмент (реплика записана дважды — повтор после ошибки) не повторяем
-            if (snippet && !hit.dialog.some((d) => d.snippet === snippet)) hit.dialog.push({ role: r.role, snippet, uuid: String(rec.uuid ?? ''), at: Date.parse(rec.timestamp ?? '') || 0 });
-          }
+          // Одинаковый фрагмент (реплика записана дважды — повтор после ошибки) не повторяем
+          if (hit.dialog.length < MAX_DIALOG_HITS && snippet && !hit.dialog.some((d) => d.snippet === snippet))
+            hit.dialog.push({ role: r.role, snippet, hl: r.m.text, uuid: String(rec.uuid ?? ''), at: Date.parse(rec.timestamp ?? '') || 0 });
         } else {
           hit.deepCount++;
-          if (!hit.deep) {
-            const snippet = cutSnippet(r.text, plainRe);
-            if (snippet) hit.deep = { where: r.where, snippet };
-          }
+          if (!hit.deep && snippet) hit.deep = { where: 'thinking', snippet, hl: r.m.text };
         }
       }
-      // Фрагмент «глубже» — только если в переписке этой сессии ничего нет
-      if (!hit.dialogCount && !hit.deep && deepOffset !== null && !token.killed) {
-        const snippet = await deepSnippet(fh, deepOffset, rawRe).catch(() => null);
-        if (snippet) {
-          const s = cutSnippet(snippet, plainRe) ?? snippet.slice(0, 200);
-          hit.deep = { where: deepWhere, snippet: s };
-        }
-      }
-      if ((hit.dialogCount || hit.deepCount) && !token.killed) onHit?.(hit);
+      if (visibleHit(hit) && !token.killed) onHit?.({ ...hit, wordsFound: undefined });
     } finally {
       await fh.close().catch(() => {});
     }
   };
-  // Несколько файлов одновременно; субагенты одной сессии складываются в её запись
+  // Несколько файлов одновременно
   let next = 0;
   await Promise.all(
     Array.from({ length: Math.min(PARALLEL, files.length) }, async () => {
       while (next < files.length && !token.killed) await work(files[next++]);
     }),
   );
-  if (token.killed) return { hits: [], ms: Date.now() - t0, cancelled: true };
-  return { hits: [...hits.values()].filter((h) => h.dialogCount || h.deepCount), ms: Date.now() - t0 };
+}
+
+/**
+ * Где совпадение в записи-сообщении: в тексте реплики/ответа (dialog) или в размышлениях.
+ * Команды (tool_use), вывод (tool_result), служебные вставки, сводки сжатия — не считаем.
+ * @returns {{ kind: 'dialog' | 'thinking', role: 'user' | 'assistant', text: string, m: any } | null}
+ */
+function classifyText(rec, match) {
+  const msg = rec?.message;
+  if (!msg || typeof msg !== 'object' || rec.isMeta || rec.isCompactSummary) return null;
+  const role = msg.role === 'assistant' ? 'assistant' : 'user';
+  const content = msg.content;
+  /** @type {[('dialog' | 'thinking'), string][]} */
+  const parts = [];
+  if (typeof content === 'string') {
+    if (!isCommandText(content)) parts.push(['dialog', cleanUser(content)]);
+  } else if (Array.isArray(content)) {
+    for (const b of content) {
+      if (b?.type === 'text' && typeof b.text === 'string' && !(role === 'user' && isCommandText(b.text))) parts.push(['dialog', role === 'user' ? cleanUser(b.text) : b.text]);
+      else if (b?.type === 'thinking' && typeof b.thinking === 'string' && b.thinking) parts.push(['thinking', b.thinking]);
+    }
+  }
+  for (const [kind, text] of parts) {
+    const m = match(text);
+    if (m) return { kind, role, text, m };
+  }
+  return null;
+}
+
+/** Фрагмент вокруг найденного куска (как cutSnippet, но по уже найденному месту). */
+function cutAt(raw, m) {
+  const text = raw.replace(/\*\*|__|`+/g, '');
+  const re = new RegExp(reEscape(m.text), 'iu');
+  return cutSnippet(text, re);
 }

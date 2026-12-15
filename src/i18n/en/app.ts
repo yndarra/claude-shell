@@ -270,6 +270,8 @@ const en: Record<string, string> = {
   'Свой вариант (добавится к выбранным)…': 'Your own answer (added to the selected)…',
   'Ответь на все вопросы': 'Answer all questions',
   'Далее': 'Next',
+  'похоже': 'similar',
+  'Нашлось нестрого: слова по отдельности или с опечаткой': 'Loose match: separate words or a typo',
 };
 
 export default en;

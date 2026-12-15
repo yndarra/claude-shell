@@ -215,6 +215,13 @@ export const IconChat = (p: P) => (
     <path d="M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-8l-4 3v-3H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" />
   </Svg>
 );
+/** Телефон — Remote Control */
+export const IconPhone = (p: P) => (
+  <Svg {...p}>
+    <rect x="7" y="3" width="10" height="18" rx="2" />
+    <path d="M11 17.5h2" />
+  </Svg>
+);
 /** Пазл — плагины */
 export const IconPuzzle = (p: P) => (
   <Svg {...p}>
