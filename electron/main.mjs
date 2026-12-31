@@ -20,6 +20,7 @@ import {
   removeAccount,
   renameAccount,
   setAccountColor,
+  setAccountEverywhere,
   setDefaults,
   setSessionPrefs,
   setAccountInfo,
@@ -628,6 +629,8 @@ handle('cs:account-remove', (id) => {
   return true;
 });
 handle('cs:account-color', (id, color) => setAccountColor(id, color));
+// Выбор аккаунта под полем ввода — для всех сессий сразу
+handle('cs:account-everywhere', (id) => setAccountEverywhere(id));
 handle('cs:account-rename', (id, name) => {
   renameAccount(id, name);
   return true;

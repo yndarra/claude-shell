@@ -868,6 +868,17 @@ export function App() {
    * где не выбрано иное вручную, а для открытой сессии — её ручным выбором.
    */
   function changeSetting(key: 'accountId' | 'model' | 'effort' | 'permissionMode', value: string) {
+    // Аккаунт — сразу для всех сессий: основной, а свои аккаунты у сессий снимаются. Отвечающие сейчас
+    // сессии доделают ответ со старого и переключатся со следующего сообщения (см. runner.ensureLive)
+    if (key === 'accountId') {
+      setConfig((c) => {
+        if (!c) return c;
+        const prefs = Object.fromEntries(Object.entries(c.sessionPrefs).map(([id, p]) => [id, { ...p, accountId: undefined }]));
+        return { ...c, defaultAccountId: value, sessionPrefs: prefs };
+      });
+      window.api.setAccountEverywhere(value);
+      return;
+    }
     if (activeId) {
       setConfig((c) => (c ? { ...c, sessionPrefs: { ...c.sessionPrefs, [activeId]: { ...c.sessionPrefs[activeId], [key]: value } } } : c));
       window.api.setSessionPrefs(activeId, { [key]: value });
@@ -877,7 +888,7 @@ export function App() {
         if (key === 'permissionMode') window.api.setMode(activeId, value);
       }
     }
-    const defKey = key === 'accountId' ? 'defaultAccountId' : key;
+    const defKey = key;
     setConfig((c) => (c ? { ...c, [defKey]: value } : c));
     window.api.setDefaults({ [defKey]: value });
   }
@@ -1979,6 +1990,7 @@ export function App() {
           unseen={sidebarUnseen}
           drafts={new Set(Object.keys(drafts).filter((k) => hasDraft(drafts[k])))}
           newDraft={hasDraft(drafts[NEW])}
+          mainAccountId={config.defaultAccountId}
           tasksOpen={viewMode === 'code' && page === 'tasks'}
           onSearch={() => setPalette('')}
           onPlugins={() => {

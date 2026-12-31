@@ -288,6 +288,18 @@ export function setSessionPrefs(sessionId, partial) {
   saveConfig();
 }
 
+/**
+ * Аккаунт для всех сессий: он становится основным, а свои аккаунты у сессий снимаются —
+ * дальше все сессии идут от него (уже запущенные переключатся со следующего сообщения).
+ */
+export function setAccountEverywhere(accountId) {
+  if (!config.accounts.some((a) => a.id === accountId)) return false;
+  config.defaultAccountId = accountId;
+  for (const p of Object.values(config.sessionPrefs ?? {})) delete p.accountId;
+  saveConfig();
+  return true;
+}
+
 /** Сохранить сведения об аккаунте (почта, тариф) — их сообщает CLI после старта. */
 export function setAccountInfo(accountId, info) {
   config.accountInfo[accountId] = { ...info, updatedAt: Date.now() };

@@ -21,7 +21,7 @@ import { ContextMenu, type ContextAction } from './Menu';
 import { CHAT_LINKS } from './ClaudeWeb';
 import { AccountDot } from './AccountColor';
 import { LimitRings } from './Limits';
-import { IconArchive, IconChat, IconCode, IconChevronRight, IconClock, IconFolderPlus, IconLock, IconPlus, IconSearch, IconSidebar, IconUsers, IconWarn, IconX, IconPuzzle } from './Icons';
+import { IconArchive, IconChat, IconCode, IconChevronRight, IconClock, IconFolderPlus, IconLock, IconPlus, IconSearch, IconSidebar, IconUsers, IconWarn, IconX, IconPuzzle, IconMore } from './Icons';
 
 type Status = 'waiting' | 'running' | 'queued' | 'auto' | UnseenKind | 'scheduled' | 'draft' | '';
 
@@ -73,6 +73,8 @@ export type SidebarProps = {
   onCollapse: () => void;
   /** На странице новой сессии есть черновик */
   newDraft: boolean;
+  /** Основной аккаунт — его видно, когда аккаунты внизу свёрнуты */
+  mainAccountId: string;
   /** Открыта страница «Задачи по расписанию» (кнопка с часами подсвечена) */
   tasksOpen: boolean;
   /** Открыть окно поиска (Ctrl+K) */
@@ -150,6 +152,23 @@ function InlineEdit({ value, onSave, onCancel }: { value: string; onSave: (v: st
 
 export function Sidebar(props: SidebarProps) {
   const [query, setQuery] = useState('');
+  // Свёрнутое запоминается: аккаунты внизу (виден только основной) и «Ещё» (задачи, плагины, группа)
+  const stored = (k: string, d: boolean) => {
+    try {
+      const v = localStorage.getItem(k);
+      return v === null ? d : v === '1';
+    } catch {
+      return d;
+    }
+  };
+  const [accFolded, setAccFolded] = useState(() => stored('accounts-folded', false));
+  const [moreOpen, setMoreOpen] = useState(() => stored('nav-more-open', false));
+  useEffect(() => {
+    try {
+      localStorage.setItem('accounts-folded', accFolded ? '1' : '0');
+      localStorage.setItem('nav-more-open', moreOpen ? '1' : '0');
+    } catch {}
+  }, [accFolded, moreOpen]);
   const [showArchived, setShowArchived] = useState(false);
   const [menu, setMenu] = useState<{ x: number; y: number; s?: SessionInfo; section?: string } | null>(null);
   const [drag, setDrag] = useState<string | null>(null);
@@ -1009,18 +1028,28 @@ export function Sidebar(props: SidebarProps) {
           <span>{t('Поиск')}</span>
           <kbd>Ctrl+K</kbd>
         </button>
-        <button className={`side-nav-item ${props.tasksOpen ? 'active' : ''}`} onClick={props.onTasks}>
-          <IconClock size={16} />
-          <span>{t('Задачи по расписанию')}</span>
+        {/* Задачи, плагины и новая группа — под «Ещё»: нажал — раскрылись (запоминается) */}
+        <button className={`side-nav-item ${!moreOpen && (props.tasksOpen || props.pluginsOpen) ? 'active' : ''}`} onClick={() => setMoreOpen(!moreOpen)} title={moreOpen ? t('Свернуть') : t('Задачи, плагины, новая группа')}>
+          <IconMore size={16} />
+          <span>{t('Ещё')}</span>
+          <IconChevronRight size={12} className={`nav-caret ${moreOpen ? 'open' : ''}`} />
         </button>
-        <button className={`side-nav-item ${props.pluginsOpen ? 'active' : ''}`} onClick={props.onPlugins}>
-          <IconPuzzle size={16} />
-          <span>{t('Плагины')}</span>
-        </button>
-        <button className="side-nav-item" onClick={() => props.onNewGroup()}>
-          <IconFolderPlus size={16} />
-          <span>{t('Новая группа')}</span>
-        </button>
+        {moreOpen && (
+          <div className="side-nav-more">
+            <button className={`side-nav-item ${props.tasksOpen ? 'active' : ''}`} onClick={props.onTasks}>
+              <IconClock size={16} />
+              <span>{t('Задачи по расписанию')}</span>
+            </button>
+            <button className={`side-nav-item ${props.pluginsOpen ? 'active' : ''}`} onClick={props.onPlugins}>
+              <IconPuzzle size={16} />
+              <span>{t('Плагины')}</span>
+            </button>
+            <button className="side-nav-item" onClick={() => props.onNewGroup()}>
+              <IconFolderPlus size={16} />
+              <span>{t('Новая группа')}</span>
+            </button>
+          </div>
+        )}
       </nav>
 
       <div
@@ -1095,6 +1124,7 @@ export function Sidebar(props: SidebarProps) {
 
       {/* Аккаунты внизу — одна кнопка на всю область: клик где угодно открывает «Аккаунты и настройки».
           Кольца лимитов — без процентов (подробности — в окне); на 100 % кольцо закрашено целиком */}
+      <div className="accounts-wrap">
       <button className="accounts-box" onClick={props.onAccounts} title={t('Аккаунты, лимиты и настройки')}>
         {props.net?.ok === false && (
           <span className="net-line" title={t('Сообщения подождут и уйдут сами, когда связь вернётся')}>
@@ -1102,7 +1132,7 @@ export function Sidebar(props: SidebarProps) {
             {props.net.reason === 'country' ? t('Выход из страны {country} — Claude ждёт', { country: props.net.country }) : t('Нет связи с Claude — ждём')}
           </span>
         )}
-        {props.accounts.map((a) => (
+        {(accFolded ? props.accounts.filter((a) => a.id === props.mainAccountId) : props.accounts).map((a) => (
           <span key={a.id} className="account-line">
             <AccountDot color={a.color} />
             <span className="account-name">{a.name}</span>
@@ -1110,6 +1140,13 @@ export function Sidebar(props: SidebarProps) {
           </span>
         ))}
       </button>
+        {/* Свернуть все аккаунты до основного (и обратно) */}
+        {props.accounts.length > 1 && (
+          <button className="acc-fold icon-btn small" title={accFolded ? t('Показать все аккаунты') : t('Оставить только основной аккаунт')} onClick={() => setAccFolded(!accFolded)}>
+            <IconChevronRight size={12} className={`nav-caret ${accFolded ? '' : 'open-up'}`} />
+          </button>
+        )}
+      </div>
 
       {ghost && (
         <div className="drag-ghost" style={{ left: ghost.x + 14, top: ghost.y + 10 }}>

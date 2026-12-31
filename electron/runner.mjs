@@ -496,8 +496,10 @@ export class SessionManager {
     // появится в приложении, где вошёл этот аккаунт)
     /** @type {string | null} */
     let carryRemote = null;
+    // Идёт ответ — не обрываем его: сообщение уходит в тот же процесс (со старого аккаунта),
+    // а аккаунт сменится со следующего сообщения, когда ход закончится
+    if (session && session.alive && session.running && (session.accountId !== accountId || (p.cwd && session.cwd !== p.cwd))) return { session };
     if (session && session.alive && (session.accountId !== accountId || (p.cwd && session.cwd !== p.cwd))) {
-      if (session.running) return { error: t('Дождись конца ответа или останови его, прежде чем менять аккаунт') };
       if (session.remote) carryRemote = session.remote.name ?? '';
       await session.close();
       session = undefined;

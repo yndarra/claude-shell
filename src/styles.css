@@ -4329,3 +4329,34 @@ button.accounts-box .account-line {
 .rc-chip > button {
   color: var(--info);
 }
+
+/* «Ещё» в навигации и стрелка свёртки аккаунтов */
+.nav-caret {
+  flex: none;
+  color: var(--text-3);
+  transition: transform 0.15s;
+}
+.nav-caret.open {
+  transform: rotate(90deg);
+}
+.nav-caret.open-up {
+  transform: rotate(90deg);
+}
+.side-nav-more {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  animation: menu-in 0.12s ease-out;
+}
+.side-nav-more .side-nav-item {
+  padding-left: 22px;
+}
+.accounts-wrap {
+  position: relative;
+  flex: none;
+}
+.acc-fold {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+}

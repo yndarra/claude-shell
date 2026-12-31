@@ -166,6 +166,9 @@ const en: Record<string, string> = {
   'У каждого аккаунта приложения свой вход на claude.ai — первый раз войди на странице справа.': 'Each app account has its own claude.ai sign-in — sign in on the page on the right the first time.',
   'Чат — claude.ai прямо в окне': 'Chat — claude.ai right in the window',
   'Code — сессии Claude Code': 'Code — Claude Code sessions',
+  'Задачи, плагины, новая группа': 'Tasks, plugins, new group',
+  'Показать все аккаунты': 'Show all accounts',
+  'Оставить только основной аккаунт': 'Show only the main account',
 };
 
 export default en;

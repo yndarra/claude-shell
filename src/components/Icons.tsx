@@ -215,6 +215,14 @@ export const IconChat = (p: P) => (
     <path d="M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-8l-4 3v-3H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" />
   </Svg>
 );
+/** «Ещё» — три точки в ряд */
+export const IconMore = (p: P) => (
+  <Svg {...p}>
+    <circle cx="6" cy="12" r="1.2" fill="currentColor" stroke="none" />
+    <circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none" />
+    <circle cx="18" cy="12" r="1.2" fill="currentColor" stroke="none" />
+  </Svg>
+);
 /** Телефон — Remote Control */
 export const IconPhone = (p: P) => (
   <Svg {...p}>

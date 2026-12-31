@@ -335,6 +335,8 @@ export type Api = {
   removeAccount(id: string): Promise<unknown>;
   renameAccount(id: string, name: string): Promise<unknown>;
   setAccountColor(id: string, color: string): Promise<boolean | { error: string }>;
+  /** Аккаунт для всех сессий (основной; свои аккаунты у сессий снимаются) */
+  setAccountEverywhere(id: string): Promise<boolean | { error: string }>;
   refreshAccount(id: string): Promise<{ info?: AccountInfo; limits?: Limits } | { error: string }>;
   setActiveAccount(id: string): Promise<unknown>;
   pickFolder(defaultPath?: string): Promise<string | null>;
